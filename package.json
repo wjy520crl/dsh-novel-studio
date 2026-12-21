@@ -1,7 +1,7 @@
 {
   "name": "dsh-novel-studio",
-  "version": "0.1.0",
-  "description": "AI 小说工坊（Novel Studio）：在 DSH 左侧栏管理小说作品、参考母本、上传平台、模型分配与更新计划，并经专用 Chrome 为本人番茄小说账号的新章节提交审核。",
+  "version": "0.2.0",
+  "description": "AI 小说工坊（Novel Studio）：在 DSH 左侧栏管理小说作品、平台对齐信息、参考母本、创作/拆书档案、上传平台、模型分配与更新计划，并经专用 Chrome 为本人番茄小说账号的新章节提交审核。",
   "license": "MIT",
   "author": "Novel Studio contributors",
   "type": "module",
@@ -22,6 +22,7 @@
   "files": [
     "index.js",
     "lib/*.js",
+    "lib/archive.js",
     "lib/*.mjs",
     "lib/fanqie/*.mjs",
     "client.js",

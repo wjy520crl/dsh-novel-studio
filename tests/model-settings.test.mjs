@@ -1722,7 +1722,7 @@ test('HTTP /model-settings/save：路由/405/403/400/413/统一错误形状/无 
   // 番茄通道 Phase 1A 追加了 'novel-studio: fanqie-channel' 生命周期 effect 与 6 条 /fanqie/* 路由；原 5 条标签顺序不变。
   assert.deepEqual(m.labels, [
     'novel-studio: fanqie-channel',
-    'novel-studio: /state', 'novel-studio: /books/save', 'novel-studio: /accounts/save', 'novel-studio: /accounts/clear', 'novel-studio: /model-settings/save',
+    'novel-studio: /state', 'novel-studio: /books/save', 'novel-studio: /books/archive', 'novel-studio: /books/archive/save', 'novel-studio: /accounts/save', 'novel-studio: /accounts/clear', 'novel-studio: /model-settings/save',
     'novel-studio: /fanqie/status', 'novel-studio: /fanqie/login/open', 'novel-studio: /fanqie/probe', 'novel-studio: /fanqie/login/close', 'novel-studio: /fanqie/profile/reset', 'novel-studio: /fanqie/upload',
     'novel-studio: /fanqie/publish/status', 'novel-studio: /fanqie/publish/chapter',
   ]);

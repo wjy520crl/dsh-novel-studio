@@ -15,7 +15,8 @@
 ┌──────────────────────────── DSH Host（Node ESM） ─────────────────────────┐
 │  index.js  apply(ctx, rawConfig)                                            │
 │    注入 ['webServer']，注册 /novel-studio/api/* 精确路由（默认需认证）        │
-│    ├─ lib/store.js          数据根、原子写、队列、回填、作品/模型/计划校验      │
+│    ├─ lib/store.js          数据根、原子写、队列、回填、作品/平台字段/模型/计划校验 │
+│    ├─ lib/archive.js        每书创作/拆书档案：8 节 schema、只读 seed、部分保存    │
 │    ├─ lib/vault.js          Windows DPAPI 保险库（Node ↔ PowerShell 管道）    │
 │    ├─ lib/fanqie-channel.js 专用 Chrome 登录窗口 + 只读探针 + 状态持久化       │
 │    ├─ lib/fanqie-publish.js 发布任务编排、防重、串行、状态映射                 │
@@ -40,7 +41,9 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/state` | 安全状态视图：`books`、`platforms`、`accounts`（掩码/状态）、`settings`、`vaultAvailable`、`modelSettings`、`modelRoleCatalog`、`modelDefaults`、`modelReference`、`fanqieChannel`、`fanqiePublish`。只读，不返回任何明文/密文/正文；会幂等调用回填以发现新作品。 |
-| POST | `/books/save` | 保存已有作品的白名单字段（`penName`、`status`、`genreTags`、`synopsis`、`progress`、`referenceBooks`、`uploadPlatforms`、`schedule`）；返回完整 book。 |
+| POST | `/books/save` | 保存已有作品的白名单字段（`penName`、`status`、`genreTags`、`synopsis`、`progress`、`referenceBooks`、`uploadPlatforms`、`schedule`，以及 v0.2.0 的 `targetReader`、`signMode`、`protagonists`、`readingTags`、`contentTags`）；返回完整 book。非法平台字段返回 `400 INVALID_PLATFORM_FIELDS`，整笔 patch 不落盘。 |
+| GET | `/books/archive?id=<项目ID>` | 读取每本书的创作/拆书档案。返回 `{ ok:true, archive:{ schemaVersion:1, id, updatedAt, sections }, seeded }`；`archive.json` 不存在时只读汇编 seed（`seeded:true`，不写盘）；存在但损坏/不合规 → `409 ARCHIVE_UNREADABLE`。 |
+| POST | `/books/archive/save` | 保存档案（写请求防伪）。`{ id, sections:{ <8 个固定键的任意子集>: string } }`；未提供的节保留当前内容（首次保存以 seed 为底），首次保存落盘完整 8 节的 `archive.json` + `.bak`；返回 `{ ok:true, archive, seeded:false }`。非法 → `400 INVALID_ARCHIVE`；既有档案损坏 → `409 ARCHIVE_UNREADABLE`。 |
 | POST | `/accounts/save` | 保存/更新平台账号元数据与（可选）DPAPI 加密后的凭据；只回安全视图。保险库不可用且带凭据时 `503`，不落明文。 |
 | POST | `/accounts/clear` | 幂等清除账号元数据与密文条目。 |
 | POST | `/model-settings/save` | 保存模型池与 26 岗分配（只写 `studio-data.json` + `.bak`，不接触保险库）；`resetDefaults: true` 可恢复预填默认方案。 |
@@ -77,6 +80,11 @@
   "status": "试写 | 连载中 | 暂停 | 完结",
   "genreTags": ["…"],
   "synopsis": "",
+  "targetReader": " | 男频 | 女频",
+  "signMode": " | 连载 | 半连载 | 完本",
+  "protagonists": ["最多 2 位主角，每位 1–5 字"],
+  "readingTags": { "main": "", "theme": [], "role": [], "plot": [] },
+  "contentTags": { "plot": [], "emotion": [], "persona": [], "worldview": [] },
   "progress": { "writtenChapters": 0, "wordCount": null, "note": "" },
   "referenceBooks": [{
     "title": "", "author": "", "platformName": "", "url": "",
@@ -100,6 +108,13 @@
 - 写入采用同目录临时文件 + rename 的原子写，修改既有文件前生成 `.bak`；同一 `dataRoot` 的异步写操作通过串行队列执行。
 - `discoverBooks` 只返回存在且可解析的 `meta.json`；损坏文件不覆盖、不展示，保存时报 `409 META_UNREADABLE`。
 - 缺失字段在读取时归一化补默认值（不改盘）；`schedule` 损坏时回退默认计划但不影响整本书可读。
+- **平台对齐字段（v0.2.0）**：
+  - `targetReader` ∈ `["", "男频", "女频"]`；`signMode` ∈ `["", "连载", "半连载", "完本"]`；
+  - `protagonists`：字符串数组，每项 trim 后 1–5 字符，按输入顺序去重，去重后最多 2 项；
+  - `readingTags = { main, theme, role, plot }`：`main` 为 ≤30 字字符串；`theme`/`role`/`plot` 各 ≤2 项；`contentTags = { plot, emotion, persona, worldview }` 各 ≤4/≤2/≤4/≤1 项；标签每项 trim 后 1–30 字符、去重；对象不接受未知键；
+  - `synopsis` 上限为 500 字符（旧版为 4000）。读取旧 `meta.json` 时缺新字段补默认值、已存字段损坏时单字段回退默认且不改盘；旧数据中超长 `synopsis` 读取原样保留，保存该字段时按 500 严格校验；
+  - 写入校验失败抛 `400 INVALID_PLATFORM_FIELDS`；`protagonists`/`readingTags`/`contentTags` 为整值替换（省略的子键按空值补齐）；
+  - 历史 `genreTags` 继续保留与读取，仅用于兼容旧数据，新界面不再编辑它。
 
 ### 3.2 回填与可选演示 seed
 
@@ -107,7 +122,7 @@
   - 标题取自 `proposals/original-pitch.md` 首行 `# 原创立项书｜《书名》`，取不到则回退目录名；
   - 统计 `drafts*` 目录下 `chNNN*` 文件，按章号去重；
   - 不编造参考书、标签、简介或平台绑定；不创建 `projects/` 目录。
-- **演示 seed 默认关闭**。仅当 `process.env.NOVEL_STUDIO_SEED_DEMO === '1'`（或调用方显式传 `{ seedDemo: true }`）且目录为 `trial01` 时，才写入 `buildDemoSeed()` 生成的虚构示例（标题「星灯照夜（示例）」、虚构参考母本、空书号等）。已有 `meta.json` 永不覆盖。
+- **演示 seed 默认关闭**。仅当 `process.env.NOVEL_STUDIO_SEED_DEMO === '1'`（或调用方显式传 `{ seedDemo: true }`）且目录为 `trial01` 时，才写入 `buildDemoSeed()` 生成的虚构示例（标题「星灯照夜（示例）」、虚构参考母本、空书号、平台字段默认值等）。已有 `meta.json` 永不覆盖。`buildGenericMeta` 生成的通用最小档案同样带平台字段默认值。
 - `NOVEL_STUDIO_DATA_ROOT` 仅在配置未显式提供 `dataRoot` 时生效；`NOVEL_STUDIO_SEED_DEMO`、`NOVEL_STUDIO_DATA_ROOT` 均在调用时读取。
 
 ### 3.3 `studio-data.json`
@@ -152,6 +167,30 @@
 
 底层 `lib/fanqie/cdp.mjs` 的 `DEFAULT_PROFILE_DIR` 默认由 `NOVEL_STUDIO_DATA_ROOT` 或 `~/.dsh/dsh-novel-studio` 推导为 `<dataRoot>/channel/fanqie/profile`，可被 `FANQIE_PROFILE_DIR` 覆盖；通道管理器实际使用的 profile 路径由 `dataRoot` 计算为 `<dataRoot>/channel/fanqie/profile`。
 
+### 3.6 `projects/<id>/archive.json`（v0.2.0 创作/拆书档案）
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "id": "my-novel-01",
+  "updatedAt": "2026-…（首次保存后才有值）",
+  "sections": {
+    "worldview": "",   // 世界观
+    "systems": "",     // 规则 / 力量·数值体系
+    "characters": "",  // 人物与关系
+    "outline": "",     // 大纲
+    "chapters": "",    // 章节拆书卡 / 细纲卡
+    "style": "",       // 文风与写作圣经
+    "ledger": "",      // 伏笔 / 事实 / 连续性账本
+    "research": ""     // 拆书与对标研究
+  }
+}
+```
+
+- 独立于 `meta.json` 的纯文本/Markdown 文件，由 `lib/archive.js` 管理；不进入 `GET /state`、`studio-data.json` 或保险库。单节上限 150,000 字符、合并后总上限 220,000 字符（UTF-16 字符数）。
+- **读取** `getArchive(config, id)`：项目目录不存在 → `404 BOOK_NOT_FOUND`；`archive.json` 不存在 → 只读汇编既有项目文件作为 seed 初稿（`seeded:true`、`updatedAt:""`，不写盘）：`worldview ← bible/world.md`、`characters ← bible/characters.md`、`outline ← outlines/vol01-outline.md`、`style ← 首个存在且可读的 bible/style-v2.1.md → bible/style-v2.0.md → bible/style.md`、`research ← research/target-analysis.md`，其余三节为空。seed 内容受单节/总上限保守截断。`archive.json` 已存在时严格解析（顶层只允许 `schemaVersion`/`id`/`updatedAt`/`sections`，`schemaVersion === 1`、`id` 匹配、section 只允许 8 个键且值为字符串、长度不超限），不合规 → `409 ARCHIVE_UNREADABLE`，不静默回退 seed、不覆盖；合法但缺节的旧存档读取时补空串。
+- **保存** `saveArchive(config, body)`：body 仅允许 `id` 与 `sections`；`sections` 为对象，只能包含 8 个键的任意子集，值为字符串且单节不超限；未提供的键保留当前内容（`archive.json` 不存在时以 seed 为底）；合并后总长度超限或任何输入非法 → `400 INVALID_ARCHIVE`，不落盘。成功时原子写 `archive.json`（带 `.bak`，`mode 0o600`）并更新 `updatedAt`，返回 `{ ok:true, archive, seeded:false }`。不修改 `meta.json`、`studio-data.json`、原稿或研究文件；不提供删除路由。
+
 ## 4. 番茄通道（只读检测）
 
 - **浏览器探测顺序**：`config.browserPath` 优先，其次 Windows 常见安装位置的 Chrome / Edge。
@@ -193,19 +232,23 @@
 
 - `client.js` 通过 `ctx.slots.inject('sidebar.panellist', …)` 注册 `id: 'novel-studio'` 的入口（label「小说工坊」），通过 `ctx.slots.inject('main', …)` 注册主面板。
 - 主面板三个页签：**作品书架**、**模型设置**、**平台账号**；「平台账号」内嵌「番茄通道」与「登录备忘」两个始终挂载、仅切换可见性的子视图，并承载发布区。
+- **作品详情**（v0.2.0）：二级视图「作品信息｜创作档案」。「作品信息」在基础字段下新增「平台对齐信息」区（目标读者、签约模式、主角 1/2、阅读标签、内容标签、简介 500 字计数与行内校验）；旧 `genreTags` 输入移除但数据保留。「创作档案」首次切换时懒加载 `GET /books/archive?id=`，提供 8 节导航、独立草稿、保存变化节、脏守卫（切视图/切页签/返回书架前确认）与失败重试；档案草稿与作品信息草稿彼此独立。
 - 所有网络请求走同源 `/novel-studio/api/*`；写请求携带 `x-novel-studio: 1` 与 JSON；轮询仅在任务运行中启用，终态后停止。
-- UI 回归测试在 `tests/ui-accounts-fanqie.test.mjs` 中通过自写迷你渲染器在 Node `vm` 内加载真实 `client.js` 执行，不启动浏览器、不访问网络。
+- UI 回归测试在 `tests/ui-accounts-fanqie.test.mjs` 与 `tests/ui-book-info-archive.test.mjs` 中通过自写迷你渲染器在 Node `vm` 内加载真实 `client.js` 执行，不启动浏览器、不访问网络。
 
 ## 7. 测试结构
 
 | 文件 | 说明 |
 | --- | --- |
 | `tests/backend.test.mjs` | 数据层/回填/保存/模型默认/DPAPI/HTTP 全链路（本文件显式设置 `NOVEL_STUDIO_SEED_DEMO=1` 以覆盖可选演示 seed 的历史断言；默认关闭行为由 `portability.test.mjs` 验证）。 |
+| `tests/platform-fields.test.mjs` | v0.2.0：平台对齐字段默认值/旧数据兼容/逐字段容错/严格保存/非法矩阵/HTTP（本文件显式设置 `NOVEL_STUDIO_SEED_DEMO=1` 覆盖演示 seed 回填断言）。 |
+| `tests/archive.test.mjs` | v0.2.0：档案 8 节常量、seed 汇编与优先级、首次/部分保存与 `.bak`、损坏存档拒读、大小上限、原文件不被修改、HTTP 全链路。 |
 | `tests/model-settings.test.mjs` | 模型池与 26 岗分配、迁移、负例、HTTP、并发。 |
 | `tests/schedule.test.mjs` | 更新计划默认/读取/保存/合并/校验/HTTP；回填默认不启用演示 seed。 |
 | `tests/fanqie-channel.test.mjs` | 登录分类、专用 Chrome 参数、探针失败关闭、profile 重置；含 1 条可选活体探针默认跳过。 |
 | `tests/fanqie-publish.test.mjs` | 候选发现、防重、串行、状态映射、失败处理、持久化、HTTP（fake runner）。 |
 | `tests/ui-accounts-fanqie.test.mjs` | 账号工作台 UI 结构与交互回归、静态扫描。 |
-| `tests/portability.test.mjs` | 开源版新增：默认数据根、环境变量优先级、演示 seed 开关、CDP profile 默认路径、发行元数据与静态隐私卫生。 |
+| `tests/ui-book-info-archive.test.mjs` | v0.2.0：平台对齐区与创作档案视图的 UI 交互/保存/校验/守卫/懒加载/失败重试回归。 |
+| `tests/portability.test.mjs` | 开源版新增：默认数据根、环境变量优先级、演示 seed 开关、`archive.js` 遵循环境变量、CDP profile 默认路径、发行元数据与静态隐私卫生。 |
 
-所有测试的数据根均为系统临时目录；平台调用使用 fake runner / 假 CDP；DPAPI 用例只对合成的 canary 字符串在本机执行真实 PowerShell DPAPI 加解密。测试进程不读写真实数据根，也不向真实平台发送内容。
+当前共 10 个测试文件、128 项测试：127 通过、1 跳过（可选活体探针）、0 失败（Windows / Node v24.11）。所有测试的数据根均为系统临时目录；平台调用使用 fake runner / 假 CDP；DPAPI 用例只对合成的 canary 字符串在本机执行真实 PowerShell DPAPI 加解密。测试进程不读写真实数据根，也不向真实平台发送内容。

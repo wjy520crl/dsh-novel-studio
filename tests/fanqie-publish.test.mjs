@@ -188,10 +188,10 @@ test('getStatus：boundBooks（仅 fanqie 且 bookId 非空）、candidates（dr
   writeProject(root, 'unbound01', { fanqie: false, title: '未绑定书', files: { 'drafts-human/ch001-v1.md': chapterMd(1, '未绑定书第一章') } });
   writeProject(root, 'emptybook01', { bookId: '   ', title: '空书号书', files: {} });
   writeProject(root, 'otherbook', { bookId: '7000000000000000002', title: '另一本绑定书', files: { 'drafts-human/ch002-v1.md': chapterMd(2, '另一本第二章') } });
-// 已提交记录（历史任务记录风格）：trial01 第 1 章已提交审核；同项目/同哈希的其它记录不应影响不同章号候选
+  // 已提交记录（历史任务记录风格）：trial01 第 1 章已提交审核；同项目/同哈希的其它记录不应影响不同章号候选
   const jobsFile = path.join(root, 'channel', 'publish-jobs.json');
   const seedJobs = [
-    { id: 'seed_trial01_ch1', projectId: 'trial01', platformBookId: BOOK_ID, number: 1, title: '测试章节一：初稿', sourceMd: 'drafts-human/ch001-v5.md', status: 'submitted_for_review', createdAt: '2026-12-21T07:00:00.000Z', updatedAt: '2026-12-21T07:31:00.000Z', chapterId: CHAPTER_ID, submittedAt: '2026-12-21T07:30:00.000Z', verifyStatus: 'reviewing', verifyStatusText: '审核中', outDir: 'novel-team/channel/audit/seed_trial01_ch1' },
+    { id: 'seed_trial01_ch1', projectId: 'trial01', platformBookId: BOOK_ID, number: 1, title: '测试章节一：初稿', sourceMd: 'drafts-human/ch001-v5.md', status: 'submitted_for_review', createdAt: '2026-12-21T07:00:00.000Z', updatedAt: '2026-12-21T07:31:00.000Z', chapterId: '7000000000000000102', submittedAt: '2026-12-21T07:30:00.000Z', verifyStatus: 'reviewing', verifyStatusText: '审核中', outDir: 'novel-team/channel/audit/seed_trial01_ch1' },
     { id: 'seed_otherbook_ch2', projectId: 'otherbook', platformBookId: '7000000000000000002', number: 2, title: '另一本第二章', sourceMd: 'drafts-human/ch002-v1.md', status: 'submitted_unverified', createdAt: '2026-12-21T07:05:00.000Z', updatedAt: '2026-12-21T07:05:00.000Z' },
   ];
   writeJson(jobsFile, { schemaVersion: 1, updatedAt: '2026-12-21T07:31:00.000Z', jobs: seedJobs });
@@ -888,7 +888,7 @@ test('HTTP：/state 的 fanqiePublish（boundBooks/candidates/recentJobs≤3/act
   assert.equal(statusRoute.auth, undefined);
   assert.equal(publishRoute.kind, 'exact');
   assert.equal(publishRoute.auth, undefined);
-  assert.equal(m.routes.size, 13);
+  assert.equal(m.routes.size, 15); // 含创作/拆书档案 GET/POST 两条路由
   assert.equal(m.routes.has(P('/fanqie/publish/jobs/abc')), false);
 
   // GET /state：追加 fanqiePublish，原有 fanqieChannel/其他字段仍在，不写盘不调 runner不启动浏览器

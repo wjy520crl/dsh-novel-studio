@@ -319,6 +319,11 @@ test('可选演示 seed（NOVEL_STUDIO_SEED_DEMO=1）：内容为虚构占位、
   assert.equal(meta.status, '试写');
   assert.deepEqual(meta.genreTags, ['示例题材']);
   assert.equal(meta.synopsis, '');
+  assert.equal(meta.targetReader, '');
+  assert.equal(meta.signMode, '');
+  assert.deepEqual(meta.protagonists, []);
+  assert.deepEqual(meta.readingTags, { main: '', theme: [], role: [], plot: [] });
+  assert.deepEqual(meta.contentTags, { plot: [], emotion: [], persona: [], worldview: [] });
   assert.equal(meta.progress.writtenChapters, 3);
   assert.equal(meta.progress.wordCount, null);
   assert.ok(meta.progress.note.includes('示例数据'));
@@ -586,7 +591,7 @@ test('saveBook：修改全部可编辑字段、返回完整 book、原子落盘�
   assert.deepEqual(state.books, [noop]);
 });
 
-test('saveBook：字符合法边界值可保存（60 笔名 / 4000 简介 / 20 标签 / 20 参考书 / 20 条要点）', (t) => {
+test('saveBook：字符合法边界值可保存（60 笔名 / 500 简介 / 20 标签 / 20 参考书 / 20 条要点）', (t) => {
   const root = tmpRoot(t);
   const cfg = cfgOf(root);
   fixtureTrial01(root);
@@ -607,7 +612,7 @@ test('saveBook：字符合法边界值可保存（60 笔名 / 4000 简介 / 20 �
     id: 'trial01',
     patch: {
       penName: '名'.repeat(60),
-      synopsis: '简'.repeat(4000),
+      synopsis: '简'.repeat(500),
       genreTags: tags20,
       referenceBooks: refs20,
       progress: { writtenChapters: 100000, wordCount: 1000000000, note: '注'.repeat(500) },
@@ -615,7 +620,7 @@ test('saveBook：字符合法边界值可保存（60 笔名 / 4000 简介 / 20 �
     },
   });
   assert.equal(saved.penName.length, 60);
-  assert.equal(saved.synopsis.length, 4000);
+  assert.equal(saved.synopsis.length, 500);
   assert.equal(saved.genreTags.length, 20);
   assert.equal(saved.referenceBooks.length, 20);
   assert.equal(saved.referenceBooks[19].sellingPoints.length, 20);
@@ -711,7 +716,7 @@ test('saveBook：字段类型/枚举/长度/URL 校验矩阵（拒绝时不落�
   for (const bad of ['已完结', '连载', '', '试写 ', 123, null, ['试写'], {}]) assertError(() => save({ status: bad }), 400, 'VALIDATION_ERROR');
 
   // 简介
-  assertError(() => save({ synopsis: '简'.repeat(4001) }), 400, 'VALIDATION_ERROR');
+  assertError(() => save({ synopsis: '简'.repeat(501) }), 400, 'VALIDATION_ERROR');
   for (const bad of [123, null, [], {}]) assertError(() => save({ synopsis: bad }), 400, 'VALIDATION_ERROR');
 
   // 标签
@@ -1330,7 +1335,7 @@ test('HTTP：路由注册在 /novel-studio/api/ 下、exact 精确匹配、未�
   fixtureTrial01(root);
   const m = mount(root);
   assert.deepEqual([...m.routes.keys()].sort(), [
-    BASE + '/accounts/clear', BASE + '/accounts/save', BASE + '/books/save', BASE + '/model-settings/save', BASE + '/state',
+    BASE + '/accounts/clear', BASE + '/accounts/save', BASE + '/books/save', BASE + '/books/archive', BASE + '/books/archive/save', BASE + '/model-settings/save', BASE + '/state',
     BASE + '/fanqie/status', BASE + '/fanqie/login/open', BASE + '/fanqie/probe', BASE + '/fanqie/login/close', BASE + '/fanqie/profile/reset', BASE + '/fanqie/upload',
     BASE + '/fanqie/publish/status', BASE + '/fanqie/publish/chapter',
   ].sort());
@@ -1343,7 +1348,7 @@ test('HTTP：路由注册在 /novel-studio/api/ 下、exact 精确匹配、未�
   }
   assert.deepEqual(m.labels, [
     'novel-studio: fanqie-channel',
-    'novel-studio: /state', 'novel-studio: /books/save', 'novel-studio: /accounts/save', 'novel-studio: /accounts/clear', 'novel-studio: /model-settings/save',
+    'novel-studio: /state', 'novel-studio: /books/save', 'novel-studio: /books/archive', 'novel-studio: /books/archive/save', 'novel-studio: /accounts/save', 'novel-studio: /accounts/clear', 'novel-studio: /model-settings/save',
     'novel-studio: /fanqie/status', 'novel-studio: /fanqie/login/open', 'novel-studio: /fanqie/probe', 'novel-studio: /fanqie/login/close', 'novel-studio: /fanqie/profile/reset', 'novel-studio: /fanqie/upload',
     'novel-studio: /fanqie/publish/status', 'novel-studio: /fanqie/publish/chapter',
   ]);

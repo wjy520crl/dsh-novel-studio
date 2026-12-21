@@ -73,7 +73,33 @@ window.__ModuleLoader__.load({
         desc: '你已手动标记本人在官网登录。插件未验证实际登录状态，也不会自动登录或提交表单。',
       },
     };
-    const PATCH_KEYS = ['penName', 'status', 'genreTags', 'synopsis', 'progress', 'referenceBooks', 'uploadPlatforms', 'schedule'];
+    const PATCH_KEYS = ['penName', 'status', 'genreTags', 'synopsis', 'targetReader', 'signMode', 'protagonists', 'readingTags', 'contentTags', 'progress', 'referenceBooks', 'uploadPlatforms', 'schedule'];
+    // 作品信息对齐番茄作家后台（Phase 新契约）：目标读者 / 签约模式 / 主要角色 / 阅读标签 / 内容标签 / 简介 500 字上限。
+    const PLATFORM_READERS = ['男频', '女频'];
+    const PLATFORM_SIGNS = ['连载', '半连载', '完本'];
+    const PLATFORM_PROTAG_MAX = 2;
+    const PLATFORM_PROTAG_LEN = 5;
+    const PLATFORM_TAG_LEN = 30;
+    const SYNOPSIS_MAX = 500;
+    const READING_TAG_LIMITS = { theme: 2, role: 2, plot: 2 };
+    const CONTENT_TAG_LIMITS = { plot: 4, emotion: 2, persona: 4, worldview: 1 };
+    const READING_TAG_KEYS = ['theme', 'role', 'plot'];
+    const CONTENT_TAG_KEYS = ['plot', 'emotion', 'persona', 'worldview'];
+    const READING_TAG_LABELS = { main: '主分类', theme: '主题', role: '角色', plot: '情节' };
+    const CONTENT_TAG_LABELS = { plot: '情节', emotion: '情感', persona: '人设', worldview: '世界观' };
+    const PLATFORM_FIELD_HINT = '按番茄作家后台字段归类；标签可自定义，具体以平台审核为准';
+    // 创作档案 / 拆书档案：固定 8 个 section（顺序、key、标题、说明以契约为准）。
+    const ARCHIVE_KEYS = ['worldview', 'systems', 'characters', 'outline', 'chapters', 'style', 'ledger', 'research'];
+    const ARCHIVE_SECTIONS = [
+      { key: 'worldview', title: '世界观', desc: '世界规则、地理势力、历史、禁忌', icon: 'grid', placeholder: '写下这个世界的基本规则、地理与势力格局、关键历史与禁忌…' },
+      { key: 'systems', title: '规则 / 力量·数值体系', desc: '等级、晋升、资源、经济', icon: 'cpu', placeholder: '等级如何划分、晋升需要什么、资源与代价、经济或数值体系…' },
+      { key: 'characters', title: '人物与关系', desc: '角色功能、欲望、弧光、关系网', icon: 'pen', placeholder: '主要角色的功能、欲望、弧光，以及他们之间的关系网…' },
+      { key: 'outline', title: '大纲', desc: '全书主线、分卷、章纲、关键节点', icon: 'bookOpen', placeholder: '全书主线、分卷安排、章纲与关键节点…' },
+      { key: 'chapters', title: '章节拆书卡 / 细纲卡', desc: '逐章事件、冲突、爽点、钩子、伏笔', icon: 'book', placeholder: '逐章拆书卡 / 细纲卡：事件、冲突、爽点、钩子、伏笔…' },
+      { key: 'style', title: '文风与写作圣经', desc: '叙事视角、语言风格、节奏与禁忌', icon: 'quote', placeholder: '叙事视角、文风关键词、句式节奏、写作禁忌与范例…' },
+      { key: 'ledger', title: '伏笔 / 事实 / 连续性账本', desc: '伏笔埋设与回收、既定事实、连续性检查', icon: 'shield', placeholder: '伏笔埋设与回收、既定事实、连续性检查项…' },
+      { key: 'research', title: '拆书与对标研究', desc: '母本题材引擎、节奏、卖点、不可迁移红线', icon: 'sparkle', placeholder: '母本题材引擎、节奏、卖点，以及不可迁移的原创红线…' },
+    ];
     const NO_PLATFORMS = [];
 
     // 模型设置（第三 tab）常量
@@ -339,6 +365,54 @@ window.__ModuleLoader__.load({
     }
 
     // ---------------------------------------------------------------------
+    // 平台对齐字段辅助：字符数（按 Unicode 码点，中文 1 字 = 1）、标签 trim / 去重保序、宽容规范化。
+    // ---------------------------------------------------------------------
+    function charLen(value) {
+      return Array.from(String(value === null || value === undefined ? '' : value)).length;
+    }
+
+    function cleanTextTags(list) {
+      const seen = {};
+      const out = [];
+      asArray(list).forEach((v) => {
+        const t = str(v).trim();
+        if (!t || seen[t]) return;
+        seen[t] = true;
+        out.push(t);
+      });
+      return out;
+    }
+
+    function normalizeProtagonists(list) {
+      const arr = asArray(list).map((v) => str(v).trim()).filter(Boolean);
+      return [arr[0] || '', arr[1] || ''];
+    }
+
+    function normalizeTagBucket(raw, keys) {
+      const r = raw && typeof raw === 'object' ? raw : {};
+      const out = {};
+      keys.forEach((k) => { out[k] = cleanTextTags(r[k]); });
+      return out;
+    }
+
+    // 归档只接受 8 个固定 section 的字符串内容；未知字段忽略、非字符串内容安全转空。
+    function archiveSectionsFrom(raw) {
+      const r = raw && typeof raw === 'object' ? raw : {};
+      const out = {};
+      ARCHIVE_KEYS.forEach((k) => { out[k] = (typeof r[k] === 'string') ? r[k] : ''; });
+      return out;
+    }
+
+    function sameArchiveSections(a, b) {
+      if (!a || !b) return false;
+      for (let i = 0; i < ARCHIVE_KEYS.length; i++) {
+        const k = ARCHIVE_KEYS[i];
+        if (str(a[k]) !== str(b[k])) return false;
+      }
+      return true;
+    }
+
+    // ---------------------------------------------------------------------
     // 更新计划（meta.schedule）：仅保存排期设置，前端不做任何定时执行 / 自动写章 / 自动上传。
     // 契约：{ timezone:'Asia/Shanghai', write:{enabled,days:[1..7],time:'HH:MM'}, upload:{enabled,mode:'scheduled'|'after_write',days:[1..7],time:'HH:MM'} }
     // ---------------------------------------------------------------------
@@ -440,8 +514,14 @@ window.__ModuleLoader__.load({
       return {
         penName: str(b.penName),
         status: STATUSES.indexOf(b.status) >= 0 ? b.status : '试写',
+        // 旧 genreTags 仍随草稿原样保留（编译后值不变 → 不进入 patch），但不再作为主要编辑项展示。
         tagsText: asArray(b.genreTags).map(str).join('、'),
         synopsis: str(b.synopsis),
+        targetReader: PLATFORM_READERS.indexOf(str(b.targetReader)) >= 0 ? str(b.targetReader) : '',
+        signMode: PLATFORM_SIGNS.indexOf(str(b.signMode)) >= 0 ? str(b.signMode) : '',
+        protagonists: normalizeProtagonists(b.protagonists),
+        readingTags: Object.assign({ main: str(b.readingTags && b.readingTags.main).trim() }, normalizeTagBucket(b.readingTags, READING_TAG_KEYS)),
+        contentTags: normalizeTagBucket(b.contentTags, CONTENT_TAG_KEYS),
         chapters: chapters,
         wordCount: wc,
         progressNote: str(p.note),
@@ -588,11 +668,58 @@ window.__ModuleLoader__.load({
         },
       };
 
+      // 作品信息对齐番茄作家后台：目标读者 / 签约模式 / 主要角色 / 阅读标签 / 内容标签 / 简介 500 字。
+      const targetReaderVal = PLATFORM_READERS.indexOf(str(d.targetReader)) >= 0 ? str(d.targetReader) : '';
+      const signModeVal = PLATFORM_SIGNS.indexOf(str(d.signMode)) >= 0 ? str(d.signMode) : '';
+      const protagSlots = asArray(d.protagonists).map((v) => str(v).trim()).slice(0, PLATFORM_PROTAG_MAX);
+      const protagonists = [];
+      for (let pi = 0; pi < PLATFORM_PROTAG_MAX; pi++) {
+        const pv = protagSlots[pi] || '';
+        if (!pv) continue;
+        const plen = charLen(pv);
+        if (plen > PLATFORM_PROTAG_LEN) issues.push({ key: 'protagonist-' + (pi + 1), message: '主角' + (pi + 1) + '最多 5 个字（当前 ' + plen + ' 个）。' });
+        protagonists.push(pv);
+      }
+      if (protagonists.length === 2 && protagonists[0] === protagonists[1]) {
+        issues.push({ key: 'protagonists', message: '两位主要角色名称不能相同，请填写不同角色或留空其中一位。' });
+      }
+      const rIn = d.readingTags && typeof d.readingTags === 'object' ? d.readingTags : {};
+      const readingMain = str(rIn.main).trim();
+      const readingMainLen = charLen(readingMain);
+      if (readingMainLen > PLATFORM_TAG_LEN) issues.push({ key: 'readingTags-main', message: '「阅读标签 · 主分类」最多 30 个字符（当前 ' + readingMainLen + ' 个）。' });
+      const readingTagsVal = { main: readingMain, theme: [], role: [], plot: [] };
+      READING_TAG_KEYS.forEach((g) => {
+        const list = cleanTextTags(rIn[g]);
+        const max = READING_TAG_LIMITS[g];
+        if (list.length > max) issues.push({ key: 'readingTags-' + g, message: '「阅读标签 · ' + READING_TAG_LABELS[g] + '」最多 ' + max + ' 项（当前 ' + list.length + ' 项），请先移除多余的标签。' });
+        const tooLong = list.filter((t) => charLen(t) > PLATFORM_TAG_LEN);
+        if (tooLong.length) issues.push({ key: 'readingTags-' + g, message: '「阅读标签 · ' + READING_TAG_LABELS[g] + '」的标签最多 30 个字符，请精简：' + tooLong.map((t) => '「' + (charLen(t) > 14 ? Array.from(t).slice(0, 14).join('') + '…' : t) + '」').join('、') + '。' });
+        readingTagsVal[g] = list;
+      });
+      const cIn = d.contentTags && typeof d.contentTags === 'object' ? d.contentTags : {};
+      const contentTagsVal = { plot: [], emotion: [], persona: [], worldview: [] };
+      CONTENT_TAG_KEYS.forEach((g) => {
+        const list = cleanTextTags(cIn[g]);
+        const max = CONTENT_TAG_LIMITS[g];
+        if (list.length > max) issues.push({ key: 'contentTags-' + g, message: '「内容标签 · ' + CONTENT_TAG_LABELS[g] + '」最多 ' + max + ' 项（当前 ' + list.length + ' 项），请先移除多余的标签。' });
+        const tooLong = list.filter((t) => charLen(t) > PLATFORM_TAG_LEN);
+        if (tooLong.length) issues.push({ key: 'contentTags-' + g, message: '「内容标签 · ' + CONTENT_TAG_LABELS[g] + '」的标签最多 30 个字符，请精简：' + tooLong.map((t) => '「' + (charLen(t) > 14 ? Array.from(t).slice(0, 14).join('') + '…' : t) + '」').join('、') + '。' });
+        contentTagsVal[g] = list;
+      });
+      const synopsisRaw = str(d.synopsis);
+      const synopsisLen = charLen(synopsisRaw);
+      if (synopsisLen > SYNOPSIS_MAX) issues.push({ key: 'synopsis', message: '「作品简介」最多 500 个字符（当前 ' + synopsisLen + ' 个），请精简后再保存。' });
+
       const values = {
         penName: str(d.penName).trim(),
         status: STATUSES.indexOf(d.status) >= 0 ? d.status : '试写',
         genreTags: tags,
-        synopsis: str(d.synopsis).trim(),
+        synopsis: synopsisRaw.trim(),
+        targetReader: targetReaderVal,
+        signMode: signModeVal,
+        protagonists: protagonists,
+        readingTags: readingTagsVal,
+        contentTags: contentTagsVal,
         progress: {
           writtenChapters: isFinite(chapters) ? chapters : 0,
           wordCount: wordCount,
@@ -3316,6 +3443,141 @@ window.__ModuleLoader__.load({
   .nst-sched-mode { flex: 1 1 auto; justify-content: center; }
 }
 
+/* ---------- 作品详情二级视图切换：作品信息｜创作档案 ---------- */
+.nst-detail-subtabs { display: flex; align-items: center; gap: 4px; margin: 0 0 16px; padding: 4px; width: fit-content; max-width: 100%; border-radius: 13px; border: 1px solid var(--nst-line); background: color-mix(in srgb, var(--nst-surface-2) 46%, transparent); flex-wrap: wrap; }
+.nst-detail-subtab { appearance: none; -webkit-appearance: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 10px; border: 1px solid transparent; background: transparent; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--nst-ink-2); cursor: pointer; transition: color .16s ease, background .16s ease, box-shadow .16s ease; white-space: nowrap; }
+.nst-detail-subtab:hover { color: var(--nst-ink); }
+.nst-detail-subtab[aria-selected="true"] { color: var(--nst-brand-text); background: var(--nst-surface); border-color: var(--nst-brand-line); box-shadow: 0 8px 18px -14px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .18); font-weight: 700; }
+.nst-detail-subtab:focus-visible { outline: 2px solid var(--nst-brand); outline-offset: 1px; }
+.nst-detail-subtab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--nst-amber); box-shadow: 0 0 0 3px var(--nst-amber-soft); flex: none; }
+
+/* ---------- 平台对齐字段（目标读者 / 签约模式 / 主要角色 / 阅读标签 / 内容标签 / 简介计数） ---------- */
+.nst-pf-block { display: flex; flex-direction: column; gap: 12px; padding: 13px 13px 14px; border-radius: 14px; border: 1px solid var(--nst-line); background: linear-gradient(155deg, color-mix(in srgb, var(--nst-brand) 5%, transparent), transparent 55%), color-mix(in srgb, var(--nst-surface-2) 28%, transparent); }
+.nst-pf-head { display: flex; flex-direction: column; gap: 2px; }
+.nst-pf-title { display: flex; align-items: center; gap: 6px; margin: 0; font-family: var(--nst-serif); font-size: 15px; font-weight: 700; letter-spacing: .03em; line-height: 1.45; color: var(--nst-ink); }
+.nst-pf-title .nst-icon { color: var(--nst-brand-text); flex: none; }
+.nst-pf-sub { margin: 0; font-size: 11.5px; line-height: 1.6; color: var(--nst-ink-2); }
+.nst-mt-sm { margin-top: 2px; }
+.nst-mt-xs { margin-top: -4px; }
+.nst-seg { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 3px; border-radius: 11px; border: 1px solid var(--nst-line); background: color-mix(in srgb, var(--nst-surface-2) 44%, transparent); width: 100%; }
+.nst-seg-btn { appearance: none; -webkit-appearance: none; flex: 1 1 0; min-width: 64px; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid transparent; background: transparent; font-family: inherit; font-size: 12.5px; font-weight: 600; line-height: 1.4; color: var(--nst-ink-2); cursor: pointer; transition: color .15s ease, background .15s ease, border-color .15s ease; white-space: nowrap; }
+.nst-seg-btn:hover:not(:disabled) { color: var(--nst-ink); }
+.nst-seg-btn[data-on="1"] { color: var(--nst-brand-text); background: var(--nst-surface); border-color: var(--nst-brand-line); font-weight: 700; box-shadow: 0 6px 14px -12px rgba(0, 0, 0, .4); }
+.nst-seg-btn:focus-visible { outline: 2px solid var(--nst-brand); outline-offset: 1px; }
+.nst-seg-btn:disabled { opacity: .6; cursor: not-allowed; }
+
+.nst-pf-group { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px dashed var(--nst-line); }
+.nst-pf-group-head { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
+.nst-pf-group-title { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .04em; line-height: 1.5; color: var(--nst-ink); }
+.nst-pf-group-title .nst-icon { color: var(--nst-amber); flex: none; }
+.nst-pf-group-hint { font-size: 11px; line-height: 1.6; color: var(--nst-ink-2); }
+.nst-tag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 12px; align-items: start; }
+.nst-taggroup { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 9px 10px 10px; border-radius: 12px; border: 1px solid var(--nst-line); background: color-mix(in srgb, var(--nst-surface) 64%, transparent); }
+.nst-taggroup[data-error="1"] { border-color: var(--nst-danger-line); }
+.nst-taggroup-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.nst-taggroup-label { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: var(--nst-ink); line-height: 1.5; }
+.nst-taggroup-count { font-size: 10.5px; font-family: var(--nst-mono); color: var(--nst-ink-2); line-height: 1.5; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--nst-line); background: color-mix(in srgb, var(--nst-surface-2) 42%, transparent); white-space: nowrap; }
+.nst-taggroup[data-full="1"] .nst-taggroup-count { color: var(--nst-amber); border-color: var(--nst-amber-line); background: var(--nst-amber-soft); }
+.nst-taggroup-inputrow { display: flex; align-items: center; gap: 6px; }
+.nst-taggroup-input.nst-input { flex: 1; min-width: 0; height: 34px; padding: 0 9px; font-size: 12.5px; border-radius: 9px; }
+.nst-taggroup-add.nst-btn { flex: none; height: 34px; padding: 0 9px; gap: 4px; min-height: 0; }
+.nst-taggroup-chips { display: flex; flex-wrap: wrap; gap: 5px; min-height: 24px; align-items: center; }
+.nst-taggroup-chips .nst-tag-chip { max-width: 100%; padding: 3px 5px 3px 8px; font-size: 11.5px; line-height: 1.5; gap: 3px; }
+.nst-taggroup-chips .nst-tags-empty { font-size: 11.5px; }
+.nst-taggroup-msg { margin: 0; font-size: 11.5px; line-height: 1.55; }
+.nst-taggroup-msg.nst-field-error { color: var(--nst-danger); font-weight: 550; }
+.nst-taggroup-msg:not(.nst-field-error) { color: var(--nst-amber); font-weight: 550; }
+
+.nst-syn-wrap { display: flex; flex-direction: column; gap: 5px; }
+.nst-counter-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.nst-counter { font-family: var(--nst-mono); font-size: 11.5px; font-weight: 600; color: var(--nst-ink-2); line-height: 1.5; }
+.nst-counter[data-over="1"] { color: var(--nst-danger); font-weight: 700; }
+.nst-counter-hint { font-size: 11px; color: var(--nst-ink-2); line-height: 1.5; }
+
+/* ---------- 作品详情二级视图：创作档案（拆书档案） ---------- */
+.nst-archive { display: flex; flex-direction: column; gap: 14px; animation: nst-rise .36s cubic-bezier(.2, .7, .2, 1) both; }
+.nst-archive-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.nst-archive-headtext { min-width: 0; }
+.nst-archive-title { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-family: var(--nst-serif); font-size: 20px; font-weight: 700; letter-spacing: .03em; line-height: 1.4; color: var(--nst-ink); }
+.nst-archive-title .nst-icon { color: var(--nst-brand-text); flex: none; }
+.nst-archive-sub { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--nst-ink-2); max-width: 720px; }
+.nst-archive-headmeta { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 11.5px; color: var(--nst-ink-2); line-height: 1.6; }
+.nst-archive-total { font-weight: 600; }
+.nst-archive-updated { font-family: var(--nst-mono); font-size: 11px; opacity: .9; }
+.nst-archive-state { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 42px 18px; border-radius: 18px; border: 1px solid var(--nst-line); background: color-mix(in srgb, var(--nst-surface-2) 32%, var(--nst-surface)); font-size: 13px; color: var(--nst-ink-2); text-align: center; }
+.nst-archive-state.nst-archive-fail { flex-direction: column; gap: 6px; padding: 30px 18px 28px; border-color: var(--nst-danger-line); background: linear-gradient(160deg, color-mix(in srgb, var(--nst-danger-soft) 55%, transparent), transparent 65%), color-mix(in srgb, var(--nst-surface-2) 30%, var(--nst-surface)); }
+.nst-archive-state-ico { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: var(--nst-danger); background: var(--nst-danger-soft); border: 1px solid var(--nst-danger-line); margin-bottom: 2px; }
+.nst-archive-state-title { margin: 0; font-family: var(--nst-serif); font-size: 16px; font-weight: 700; color: var(--nst-ink); line-height: 1.5; }
+.nst-archive-state-text { margin: 0; max-width: 600px; font-size: 12.5px; line-height: 1.7; color: var(--nst-ink); overflow-wrap: anywhere; }
+.nst-archive-state-sub { margin: 0; max-width: 600px; font-size: 12px; line-height: 1.7; color: var(--nst-ink-2); }
+.nst-archive-fail .nst-btn { margin-top: 8px; }
+.nst-archive-main { display: flex; flex-direction: column; gap: 12px; }
+.nst-archive-notice { display: flex; align-items: flex-start; gap: 7px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--nst-amber-line); background: var(--nst-amber-soft); color: var(--nst-amber); font-size: 12.5px; font-weight: 550; line-height: 1.65; }
+.nst-archive-notice .nst-icon { flex: none; margin-top: 2px; }
+.nst-archive-success { display: flex; align-items: center; gap: 6px; margin: 0; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--nst-ok-line); background: var(--nst-ok-soft); color: var(--nst-ink); font-size: 12.5px; font-weight: 550; line-height: 1.65; animation: nst-fade .2s ease both; }
+.nst-archive-success .nst-icon { color: var(--nst-ok); flex: none; }
+.nst-archive-saveerr { display: flex; align-items: flex-start; gap: 8px; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--nst-danger-line); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent); color: var(--nst-ink); }
+.nst-archive-saveerr > .nst-icon { flex: none; margin-top: 2px; color: var(--nst-danger); }
+.nst-archive-saveerr-title { margin: 0; font-size: 12.5px; font-weight: 700; line-height: 1.55; color: var(--nst-danger); }
+.nst-archive-saveerr-text { margin: 2px 0 0; font-size: 12.5px; line-height: 1.65; color: var(--nst-ink); overflow-wrap: anywhere; }
+.nst-archive-grid { display: grid; grid-template-columns: 246px minmax(0, 1fr); gap: 14px; align-items: start; }
+.nst-archive-nav { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 16px; border: 1px solid var(--nst-line); background: color-mix(in srgb, var(--nst-surface-2) 34%, var(--nst-surface)); max-height: 620px; overflow-y: auto; position: sticky; top: 12px; }
+.nst-archive-navitem { appearance: none; -webkit-appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 7px 8px 7px 9px; border-radius: 10px; border: 1px solid transparent; background: transparent; text-align: left; font-family: inherit; color: var(--nst-ink-2); cursor: pointer; transition: background .15s ease, color .15s ease, border-color .15s ease; }
+.nst-archive-navitem:hover { color: var(--nst-ink); background: color-mix(in srgb, var(--nst-surface) 62%, transparent); }
+.nst-archive-navitem[data-active="1"] { color: var(--nst-brand-text); background: linear-gradient(120deg, var(--nst-brand-soft), transparent 88%), var(--nst-surface); border-color: var(--nst-brand-line); box-shadow: 0 8px 16px -16px rgba(0, 0, 0, .45); }
+.nst-archive-navitem:focus-visible { outline: 2px solid var(--nst-brand); outline-offset: 1px; }
+.nst-archive-navico { display: grid; place-items: center; flex: none; width: 25px; height: 25px; border-radius: 8px; border: 1px solid var(--nst-line); background: color-mix(in srgb, var(--nst-surface) 66%, transparent); color: var(--nst-ink-2); }
+.nst-archive-navitem[data-active="1"] .nst-archive-navico { color: var(--nst-brand-text); border-color: var(--nst-brand-line); background: color-mix(in srgb, var(--nst-brand-soft) 80%, var(--nst-surface)); }
+.nst-archive-navtext { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.nst-archive-navtitle { font-size: 12px; font-weight: 650; line-height: 1.45; letter-spacing: .01em; overflow-wrap: anywhere; }
+.nst-archive-navcount { font-size: 10px; font-family: var(--nst-mono); color: var(--nst-ink-2); line-height: 1.4; opacity: .9; }
+.nst-archive-navdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--nst-amber); box-shadow: 0 0 0 3px var(--nst-amber-soft); }
+.nst-archive-pane { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 15px 15px 13px; border-radius: 16px; border: 1px solid var(--nst-line); background: color-mix(in srgb, var(--nst-surface) 88%, transparent); box-shadow: 0 16px 34px -32px rgba(0, 0, 0, .4); }
+.nst-archive-pane-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.nst-archive-pane-title { margin: 0 0 2px; font-family: var(--nst-serif); font-size: 17px; font-weight: 700; letter-spacing: .02em; line-height: 1.45; color: var(--nst-ink); overflow-wrap: anywhere; }
+.nst-archive-pane-desc { margin: 0; font-size: 12px; line-height: 1.65; color: var(--nst-ink-2); }
+.nst-archive-pane-key { flex: none; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--nst-line); background: color-mix(in srgb, var(--nst-surface-2) 42%, transparent); font-size: 10.5px; color: var(--nst-ink-2); line-height: 1.6; }
+.nst-archive-editor { display: block; width: 100%; min-height: 380px; padding: 13px 14px; border-radius: 12px; border: 1px solid var(--nst-line-strong); background: color-mix(in srgb, var(--nst-surface) 92%, transparent); color: var(--nst-ink); font-family: var(--nst-mono), ui-monospace, 'Cascadia Code', Consolas, 'Microsoft YaHei UI', monospace; font-size: 13px; line-height: 1.8; letter-spacing: .01em; resize: vertical; tab-size: 2; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nst-archive-editor::placeholder { color: var(--nst-ink-2); opacity: .72; }
+.nst-archive-editor:focus-visible { outline: 2px solid var(--nst-brand); outline-offset: 1px; border-color: transparent; }
+.nst-archive-editor:disabled { opacity: .72; cursor: progress; }
+.nst-archive-pane-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; }
+.nst-archive-count { font-family: var(--nst-mono); font-size: 11.5px; font-weight: 600; color: var(--nst-ink-2); line-height: 1.5; }
+.nst-archive-foot-hint { font-size: 11px; color: var(--nst-ink-2); line-height: 1.5; }
+.nst-archive-savebar { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; padding: 11px 14px; border-radius: 14px; border: 1px solid var(--nst-line); background: color-mix(in srgb, var(--nst-surface) 82%, transparent); position: sticky; bottom: 10px; z-index: 3; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 12px 28px -22px rgba(0, 0, 0, .45); }
+.nst-archive-savebar[data-dirty="1"] { border-color: var(--nst-amber-line); }
+.nst-archive-savebar-status { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 550; line-height: 1.5; color: var(--nst-ink-2); min-width: 0; }
+.nst-archive-savebar[data-dirty="1"] .nst-archive-savebar-status { color: var(--nst-ink); }
+.nst-archive-savebar-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 979px) {
+  .nst-archive-grid { grid-template-columns: 208px minmax(0, 1fr); gap: 11px; }
+  .nst-archive-navtitle { font-size: 11.5px; }
+}
+@media (max-width: 760px) {
+  .nst-archive-grid { grid-template-columns: minmax(0, 1fr); }
+  .nst-archive-nav { position: static; flex-direction: row; max-height: none; overflow-x: auto; overflow-y: hidden; padding: 6px; gap: 5px; }
+  .nst-archive-navitem { flex: none; width: auto; min-height: 36px; padding: 5px 10px; white-space: nowrap; }
+  .nst-archive-navico { width: 22px; height: 22px; }
+  .nst-archive-navtext { flex-direction: row; align-items: center; gap: 6px; }
+  .nst-archive-navcount { display: none; }
+  .nst-tag-grid { grid-template-columns: minmax(0, 1fr); }
+  .nst-archive-headmeta { align-items: flex-start; }
+  .nst-archive-editor { min-height: 300px; font-size: 13px; }
+}
+@media (max-width: 560px) {
+  .nst-detail-subtabs { width: 100%; }
+  .nst-detail-subtab { flex: 1 1 0; justify-content: center; padding: 0 8px; }
+  .nst-pf-block { padding: 11px 10px 12px; border-radius: 12px; }
+  .nst-archive-pane { padding: 12px 11px 11px; border-radius: 14px; }
+  .nst-archive-title { font-size: 18px; }
+  .nst-archive-savebar { padding: 10px 11px; bottom: 6px; }
+  .nst-archive-savebar-actions { width: 100%; }
+  .nst-archive-savebar-actions .nst-btn { flex: 1 1 auto; }
+  .nst-archive-savebar-actions .nst-btn-primary { flex: 1 1 100%; }
+  .nst-seg-btn { min-width: 56px; font-size: 12px; }
+}
+
 /* ---------- 动效 ---------- */
 @keyframes nst-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes nst-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -3961,6 +4223,64 @@ window.__ModuleLoader__.load({
         h('div', { className: 'nst-sched-grid' }, writeCard, uploadCard));
     }
 
+    // 平台对齐标签组编辑器：受控 chips + 输入框 + 添加/移除；上限、30 字、重复项在前端即时拦截并提示。
+    // onChange 回传新的字符串数组（只包含已确认加入的标签）；输入框内的未提交文字只存在于本组件内部状态。
+    function TagGroupEditor(props) {
+      const tags = asArray(props.tags);
+      const max = props.max;
+      const disabled = !!props.disabled;
+      const error = props.error || '';
+      const inputId = props.id + '-input';
+      const [text, setText] = useState('');
+      const [hint, setHint] = useState('');
+      const atLimit = tags.length >= max;
+      const addTag = () => {
+        if (disabled) return;
+        if (atLimit) { setHint('最多添加 ' + max + ' 项，请先移除不需要的标签。'); return; }
+        const v = str(text).trim();
+        if (!v) { setHint('请输入标签内容后再添加。'); return; }
+        if (charLen(v) > PLATFORM_TAG_LEN) { setHint('单个标签最多 30 个字符，请精简后再添加。'); return; }
+        if (tags.indexOf(v) >= 0) { setHint('标签「' + v + '」已存在，无需重复添加。'); return; }
+        setHint('');
+        setText('');
+        props.onChange(tags.concat([v]));
+      };
+      const removeTag = (tag) => {
+        if (disabled) return;
+        setHint('');
+        props.onChange(tags.filter((t) => t !== tag));
+      };
+      const msg = error || hint;
+      return h('div', { className: 'nst-taggroup', 'data-group': props.id, 'data-error': error ? '1' : undefined, 'data-full': atLimit ? '1' : undefined },
+        h('div', { className: 'nst-taggroup-head' },
+          h('label', { className: 'nst-taggroup-label', htmlFor: inputId }, props.label),
+          h('span', { className: 'nst-taggroup-count', id: props.id + '-count' }, tags.length + ' / ' + max)),
+        h('div', { className: 'nst-taggroup-inputrow' },
+          h('input', {
+            id: inputId, type: 'text', className: 'nst-input nst-taggroup-input', value: text,
+            placeholder: atLimit ? ('已达上限 ' + max + ' 项') : (props.placeholder || ('输入' + props.label + '标签后点击添加')),
+            maxLength: PLATFORM_TAG_LEN, autoComplete: 'off', disabled: disabled || atLimit,
+            'aria-invalid': error ? 'true' : undefined, 'aria-describedby': msg ? props.id + '-msg' : undefined,
+            onChange: (e) => { setText(e.target.value); if (hint) setHint(''); },
+            onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } },
+          }),
+          h('button', {
+            type: 'button', id: props.id + '-add', className: 'nst-btn nst-btn-sm nst-btn-ghost nst-taggroup-add',
+            disabled: disabled || atLimit || !str(text).trim(), onClick: addTag,
+          }, h(Icon, { name: 'plus', size: 13 }), '添加')),
+        h('div', { className: 'nst-taggroup-chips', role: 'list', 'aria-label': props.label + '已添加标签' },
+          tags.length
+            ? tags.map((t) => h('span', { className: 'nst-tag-chip', key: t, role: 'listitem' },
+              h('span', { className: 'nst-tag-hash', 'aria-hidden': 'true' }, '#'),
+              t,
+              h('button', {
+                type: 'button', className: 'nst-tag-x', 'aria-label': '移除标签 ' + t, title: '移除标签', disabled: disabled,
+                onClick: () => removeTag(t),
+              }, h(Icon, { name: 'x', size: 11, strokeWidth: 2.2 }))))
+            : h('span', { className: 'nst-tags-empty' }, '尚未添加' + props.label + '（选填）')),
+        msg ? h('p', { className: error ? 'nst-field-error nst-taggroup-msg' : 'nst-taggroup-msg', id: props.id + '-msg', role: hint && !error ? 'status' : undefined }, msg) : null);
+    }
+
     // =====================================================================
     // 7. 作品详情（受控表单；draft 由 StudioPanel 持有以支持未保存拦截）
     // =====================================================================
@@ -3975,6 +4295,21 @@ window.__ModuleLoader__.load({
       const setDraft = props.setDraft;
       const [confirm, setConfirm] = useState(null);
       const titleRef = useRef(null);
+      // 创作档案 / 拆书档案：与作品信息各自独立的本地草稿；仅在切到「创作档案」时首次 GET 懒加载。
+      const [detailView, setDetailView] = useState('info');
+      const [archStatus, setArchStatus] = useState('idle'); // idle | loading | ready | error
+      const [archError, setArchError] = useState('');
+      const [archErrorStatus, setArchErrorStatus] = useState(0);
+      const [archSections, setArchSections] = useState(null); // 已保存基线
+      const [archDraft, setArchDraft] = useState(null); // 可编辑草稿（8 个 section 字符串）
+      const [archSeeded, setArchSeeded] = useState(false);
+      const [archUpdatedAt, setArchUpdatedAt] = useState('');
+      const [archSavedAt, setArchSavedAt] = useState(null);
+      const [archSaving, setArchSaving] = useState(false);
+      const [archSection, setArchSection] = useState('worldview');
+      const [archNotice, setArchNotice] = useState('');
+      const [archPending, setArchPending] = useState(null); // 'info' 表示正在确认是否放弃档案草稿切回作品信息
+      const mountedRef = useRef(true);
       const bid = safeId(book.id);
       const title = str(book.title).trim() || '未命名作品';
       const statusMeta = BOOK_STATUS[book.status] || { label: str(book.status) || '试写', tone: 'neutral' };
@@ -3985,7 +4320,20 @@ window.__ModuleLoader__.load({
         return m;
       }, [issues]);
       const errFor = (key) => (showErrors && issueMap[key]) ? issueMap[key] : '';
+      const liveErr = (key) => issueMap[key] || '';
       const tagPreview = parseTags(draft.tagsText);
+
+      useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+          mountedRef.current = false;
+          if (typeof props.onArchiveDirtyChange === 'function') props.onArchiveDirtyChange(false);
+        };
+      }, []);
+      const archDirty = !!(archDraft && archSections && !sameArchiveSections(archDraft, archSections));
+      useEffect(() => {
+        if (typeof props.onArchiveDirtyChange === 'function') props.onArchiveDirtyChange(detailView === 'archive' && archDirty);
+      }, [detailView, archDirty]);
 
       useEffect(() => {
         const el = titleRef.current;
@@ -3995,6 +4343,112 @@ window.__ModuleLoader__.load({
       }, [book.id]);
 
       const setField = (key, value) => setDraft((d) => (d ? Object.assign({}, d, { [key]: value }) : d));
+      // ---- 平台对齐字段编辑：主角两槽、阅读标签 / 内容标签对象（值均为字符串或字符串数组） ----
+      const setProtagonist = (index, value) => setDraft((d) => {
+        if (!d) return d;
+        const arr = normalizeProtagonists(d.protagonists);
+        arr[index] = value;
+        return Object.assign({}, d, { protagonists: arr });
+      });
+      const setTagField = (bucket, group, value) => setDraft((d) => {
+        if (!d) return d;
+        const cur = (d[bucket] && typeof d[bucket] === 'object') ? d[bucket] : {};
+        return Object.assign({}, d, { [bucket]: Object.assign({}, cur, { [group]: value }) });
+      });
+
+      // ---- 创作档案：懒加载、切换、编辑、保存 ----
+      const loadArchive = async () => {
+        setArchStatus('loading');
+        setArchError('');
+        setArchErrorStatus(0);
+        setArchNotice('');
+        try {
+          const res = await getJson('/books/archive?id=' + encodeURIComponent(book.id));
+          if (!mountedRef.current) return;
+          const rawArch = (res && res.archive && typeof res.archive === 'object') ? res.archive : {};
+          const secs = archiveSectionsFrom(rawArch.sections);
+          setArchSections(secs);
+          setArchDraft(archiveSectionsFrom(secs));
+          setArchSeeded(res && res.seeded === true);
+          setArchUpdatedAt(str(rawArch.updatedAt));
+          setArchSavedAt(null);
+          setArchStatus('ready');
+        } catch (err) {
+          if (!mountedRef.current) return;
+          setArchStatus('error');
+          setArchError(friendlyError(err));
+          setArchErrorStatus(Number(err && err.status) || 0);
+        }
+      };
+
+      const selectDetailView = (target) => {
+        if (target === detailView) return;
+        if (target === 'archive') {
+          setArchPending(null);
+          setDetailView('archive');
+          if (archStatus === 'idle') loadArchive();
+          return;
+        }
+        if (archSaving) { setArchNotice('正在保存档案，请稍候…'); return; }
+        if (archDirty) { setArchPending('info'); return; }
+        setArchPending(null);
+        setArchNotice('');
+        setDetailView('info');
+      };
+
+      const onSubTabKeyDown = (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        selectDetailView(detailView === 'info' ? 'archive' : 'info');
+      };
+
+      const setArchiveSectionText = (key, value) => setArchDraft((d) => (d ? Object.assign({}, d, { [key]: value }) : d));
+
+      const resetArchiveDraft = () => {
+        if (!archSections || !archDraft || archSaving) return;
+        setArchDraft(archiveSectionsFrom(archSections));
+        setArchNotice('已还原为上次保存的档案内容');
+      };
+
+      const saveArchive = async () => {
+        if (archSaving || !archDraft || !archSections || archStatus !== 'ready') return;
+        const changed = {};
+        ARCHIVE_KEYS.forEach((k) => {
+          if (str(archDraft[k]) !== str(archSections[k])) changed[k] = str(archDraft[k]);
+        });
+        if (!Object.keys(changed).length) return;
+        setArchSaving(true);
+        setArchError('');
+        setArchErrorStatus(0);
+        setArchNotice('');
+        try {
+          const res = await postJson('/books/archive/save', { id: book.id, sections: changed });
+          if (!mountedRef.current) return;
+          const rawArch = (res && res.archive && typeof res.archive === 'object') ? res.archive : {};
+          const rawSecs = (rawArch.sections && typeof rawArch.sections === 'object') ? rawArch.sections : null;
+          const nextSecs = {};
+          ARCHIVE_KEYS.forEach((kk) => {
+            if (rawSecs && Object.prototype.hasOwnProperty.call(rawSecs, kk) && typeof rawSecs[kk] === 'string') nextSecs[kk] = rawSecs[kk];
+            else if (Object.prototype.hasOwnProperty.call(changed, kk)) nextSecs[kk] = changed[kk];
+            else nextSecs[kk] = str(archDraft[kk]);
+          });
+          setArchSections(nextSecs);
+          setArchDraft(archiveSectionsFrom(nextSecs));
+          setArchSeeded(false);
+          setArchUpdatedAt(str(rawArch.updatedAt) || new Date().toISOString());
+          setArchSavedAt(new Date());
+          setArchError('');
+          setArchNotice('档案已保存 · ' + formatClock(new Date()));
+        } catch (err) {
+          if (mountedRef.current) {
+            setArchError(friendlyError(err));
+            setArchErrorStatus(Number(err && err.status) || 0);
+          }
+        } finally {
+          if (mountedRef.current) setArchSaving(false);
+        }
+      };
+
       const patchRef = (index, key, value) => setDraft((d) => {
         if (!d) return d;
         return Object.assign({}, d, { referenceBooks: d.referenceBooks.map((r, i) => (i === index ? Object.assign({}, r, { [key]: value }) : r)) });
@@ -4059,6 +4513,102 @@ window.__ModuleLoader__.load({
       ups.forEach((u) => { usedPlatformIds[u.platformId] = true; });
       const unusedPlatforms = platforms.filter((p) => !usedPlatformIds[p.id]);
       const canAddPlatform = platforms.length > 0 && unusedPlatforms.length > 0 && ups.length < 20;
+      // 平台对齐字段渲染用防御式读取（旧草稿 / 异常数据不崩）。
+      const rTags = (draft.readingTags && typeof draft.readingTags === 'object') ? draft.readingTags : { main: '', theme: [], role: [], plot: [] };
+      const cTags = (draft.contentTags && typeof draft.contentTags === 'object') ? draft.contentTags : { plot: [], emotion: [], persona: [], worldview: [] };
+      const protagVals = normalizeProtagonists(draft.protagonists);
+      const synopsisRawText = str(draft.synopsis);
+      const synopsisLen = charLen(synopsisRawText);
+      const archivedSectionMeta = ARCHIVE_SECTIONS.find((sec) => sec.key === archSection) || ARCHIVE_SECTIONS[0];
+
+      // ---------------- 创作档案视图节点（仅 detailView==='archive' 时渲染；独立草稿 + 独立保存） ----------------
+      const archSectionCount = (key) => charLen(str(archDraft && archDraft[key]));
+      const archTotalCount = ARCHIVE_KEYS.reduce((n, k) => n + (archDraft ? charLen(str(archDraft[k])) : 0), 0);
+      let archiveBody = null;
+      if (archStatus === 'loading') {
+        archiveBody = h('div', { className: 'nst-archive-state', role: 'status', 'aria-live': 'polite' }, h(Spinner), h('span', null, '正在读取创作档案…'));
+      } else if (archStatus === 'error') {
+        const legacyHint = (archErrorStatus === 404 || /接口不存在|未找到该接口|NOT_FOUND/i.test(archError)) ? '当前工坊服务可能尚未提供创作档案接口（旧版后端），请升级插件后重试。' : '';
+        archiveBody = h('div', { className: 'nst-archive-state nst-archive-fail', role: 'alert' },
+          h('span', { className: 'nst-archive-state-ico' }, h(Icon, { name: 'alert', size: 20 })),
+          h('p', { className: 'nst-archive-state-title' }, '无法读取创作档案'),
+          h('p', { className: 'nst-archive-state-text' }, archError || '读取失败，请稍后重试。'),
+          legacyHint ? h('p', { className: 'nst-archive-state-sub' }, legacyHint) : null,
+          h('button', { type: 'button', id: 'nst-archive-retry', className: 'nst-btn nst-btn-primary', onClick: () => { if (archStatus !== 'loading') loadArchive(); } }, h(Icon, { name: 'refresh', size: 15 }), '重试'));
+      } else if (archStatus === 'ready' && archDraft && archSections) {
+        const curText = str(archDraft[archSection]);
+        const curLen = charLen(curText);
+        archiveBody = h('div', { className: 'nst-archive-main' },
+          archSeeded ? h('div', { className: 'nst-archive-notice', id: 'nst-archive-seeded', role: 'status' },
+            h(Icon, { name: 'sparkle', size: 15 }), h('span', null, '已从项目里的世界观/人物/大纲/文风/对标研究文件自动汇编初稿，编辑保存后写入档案')) : null,
+          archNotice ? h('p', { className: 'nst-archive-success', role: 'status', 'aria-live': 'polite', id: 'nst-archive-notice' }, h(Icon, { name: 'info', size: 14 }), h('span', null, archNotice)) : null,
+          archError ? h('div', { className: 'nst-archive-saveerr', role: 'alert', id: 'nst-archive-saveerror' },
+            h(Icon, { name: 'alert', size: 15 }),
+            h('div', null, h('p', { className: 'nst-archive-saveerr-title' }, '档案保存没有成功'),
+              h('p', { className: 'nst-archive-saveerr-text' }, archError + ' 已编辑的内容都还在，请检查后重试。'))) : null,
+          h('div', { className: 'nst-archive-grid' },
+            h('div', { className: 'nst-archive-nav', role: 'tablist', 'aria-label': '档案分区', 'aria-orientation': 'vertical' },
+              ARCHIVE_SECTIONS.map((sec) => {
+                const active = sec.key === archSection;
+                const cnt = archSectionCount(sec.key);
+                return h('button', {
+                  type: 'button', key: sec.key, role: 'tab', id: 'nst-archive-tab-' + sec.key, className: 'nst-archive-navitem',
+                  'aria-selected': active ? 'true' : 'false', tabIndex: active ? 0 : -1,
+                  'data-active': active ? '1' : undefined,
+                  onClick: () => { setArchSection(sec.key); setArchNotice(''); },
+                  onKeyDown: (e) => {
+                    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+                    e.preventDefault();
+                    const idx = ARCHIVE_KEYS.indexOf(sec.key);
+                    const nextIdx = (idx + (e.key === 'ArrowDown' ? 1 : -1) + ARCHIVE_KEYS.length) % ARCHIVE_KEYS.length;
+                    const nk = ARCHIVE_KEYS[nextIdx];
+                    setArchSection(nk);
+                    setArchNotice('');
+                    try {
+                      const btn = document.getElementById('nst-archive-tab-' + nk);
+                      if (btn && btn.focus) btn.focus();
+                    } catch (e0) { /* ignore */ }
+                  },
+                }, h('span', { className: 'nst-archive-navico', 'aria-hidden': 'true' }, h(Icon, { name: sec.icon, size: 15 })),
+                  h('span', { className: 'nst-archive-navtext' }, h('span', { className: 'nst-archive-navtitle' }, sec.title), h('span', { className: 'nst-archive-navcount' }, cnt ? (cnt + ' 字') : '空')),
+                  (str(archDraft[sec.key]) !== str(archSections[sec.key])) ? h('span', { className: 'nst-archive-navdot', 'aria-label': '已修改', role: 'img' }) : null);
+              })),
+            h('div', { className: 'nst-archive-pane', role: 'tabpanel', id: 'nst-archive-panel', 'aria-labelledby': 'nst-archive-tab-' + archivedSectionMeta.key },
+              h('div', { className: 'nst-archive-pane-head' },
+                h('div', null,
+                  h('h4', { className: 'nst-archive-pane-title', id: 'nst-archive-sec-title' }, archivedSectionMeta.title),
+                  h('p', { className: 'nst-archive-pane-desc', id: 'nst-archive-sec-desc' }, archivedSectionMeta.desc)),
+                h('span', { className: 'nst-archive-pane-key nst-mono' }, archivedSectionMeta.key)),
+              h('textarea', {
+                id: 'nst-archive-editor', className: 'nst-archive-editor', rows: 18, spellCheck: false,
+                value: curText, placeholder: archivedSectionMeta.placeholder,
+                'aria-labelledby': 'nst-archive-sec-title', 'aria-describedby': 'nst-archive-sec-desc',
+                disabled: archSaving,
+                onChange: (e) => setArchiveSectionText(archivedSectionMeta.key, e.target.value),
+              }),
+              h('div', { className: 'nst-archive-pane-foot' },
+                h('span', { className: 'nst-archive-count', id: 'nst-archive-count' }, curLen + ' 字'),
+                h('span', { className: 'nst-archive-foot-hint' }, 'Markdown 纯文本 · 仅在本机保存，不会上传或发布'))),
+          ),
+          h('div', { className: 'nst-archive-savebar', 'data-dirty': archDirty ? '1' : '0' },
+            h('span', { className: 'nst-archive-savebar-status', id: 'nst-archive-status', role: 'status', 'aria-live': 'polite' },
+              archSaving ? [h(Spinner, { key: 's' }), h('span', { key: 't' }, '正在保存档案…')]
+                : archDirty ? [h('span', { key: 'd', className: 'nst-status-dot', 'aria-hidden': 'true' }), h('span', { key: 't' }, '档案有未保存的更改')]
+                  : [h(Icon, { key: 'i', name: 'checkCircle', size: 15 }), h('span', { key: 't' }, archSavedAt ? ('档案已保存 · ' + formatClock(archSavedAt)) : '档案与已保存内容一致')]),
+            h('span', { className: 'nst-archive-savebar-actions' },
+              h('button', { type: 'button', className: 'nst-btn nst-btn-ghost', id: 'nst-archive-reset', onClick: resetArchiveDraft, disabled: !archDirty || archSaving }, h(Icon, { name: 'refresh', size: 14 }), '还原档案'),
+              h('button', { type: 'button', className: 'nst-btn nst-btn-primary', id: 'nst-archive-save', onClick: saveArchive, disabled: !archDirty || archSaving, 'aria-busy': archSaving ? 'true' : undefined },
+                archSaving ? h(Spinner) : h(Icon, { name: 'check', size: 15, strokeWidth: 2 }), archSaving ? '保存中…' : '保存档案'))));
+      }
+      const archiveNode = h('div', { className: 'nst-archive', id: 'nst-archive-view', role: 'tabpanel', 'aria-labelledby': 'nst-detail-subtab-archive' },
+        h('div', { className: 'nst-archive-head' },
+          h('div', { className: 'nst-archive-headtext' },
+            h('h3', { className: 'nst-archive-title', id: 'nst-archive-title' }, h(Icon, { name: 'bookOpen', size: 18 }), '创作档案'),
+            h('p', { className: 'nst-archive-sub' }, '把世界观、力量体系、人物关系、大纲、章节拆书卡、文风圣经、连续性账本与对标研究沉淀为这本书的长期档案。纯文本 Markdown，仅保存在本机。')),
+          h('div', { className: 'nst-archive-headmeta' },
+            h('span', { className: 'nst-archive-total' }, '全部 8 个分区 · 共 ' + archTotalCount + ' 字'),
+            archUpdatedAt ? h('span', { className: 'nst-archive-updated' }, '最近更新 · ' + formatDateTime(archUpdatedAt)) : null)),
+        archiveBody);
 
       return h('div', { className: 'nst-detail' },
         h('div', { className: 'nst-backrow' },
@@ -4072,7 +4622,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'nst-detail-kicker' },
               h('span', { className: 'nst-mono' }, 'ID · ' + str(book.id)),
               h(Badge, { tone: statusMeta.tone }, statusMeta.label),
-              dirty ? h('span', { className: 'nst-unsaved' }, h('span', { className: 'nst-unsaved-dot', 'aria-hidden': 'true' }), '有未保存的更改') : null),
+              (dirty || (detailView === 'archive' && archDirty)) ? h('span', { className: 'nst-unsaved' }, h('span', { className: 'nst-unsaved-dot', 'aria-hidden': 'true' }), '有未保存的更改') : null),
             h('h2', { className: 'nst-detail-title', ref: titleRef, tabIndex: -1 }, title),
             h('p', { className: 'nst-detail-meta' },
               '笔名 ' + (str(book.penName).trim() || '未设置'),
@@ -4081,17 +4631,37 @@ window.__ModuleLoader__.load({
                 ? ' · 字数 ' + formatInt(book.progress.wordCount)
                 : ' · 字数未统计')),
           h('div', { className: 'nst-detail-actions' },
-            (props.savedAt && !dirty && !savingNow) ? h('span', { className: 'nst-saved-chip' },
-              h(Icon, { name: 'check', size: 13, strokeWidth: 2.2 }), '已保存 · ' + formatClock(props.savedAt)) : null,
-            h('button', {
-              type: 'button', className: 'nst-btn nst-btn-sm nst-btn-ghost', onClick: props.onReset,
-              disabled: !dirty || savingNow, title: '放弃未保存的修改，恢复到上次保存的内容',
-            }, h(Icon, { name: 'refresh', size: 14 }), '还原'),
-            h('button', {
-              type: 'button', className: 'nst-btn nst-btn-primary', onClick: props.onSave,
-              disabled: !dirty || savingNow, 'aria-busy': savingNow ? 'true' : undefined,
-            }, savingNow ? h(Spinner) : h(Icon, { name: 'check', size: 16, strokeWidth: 2 }), savingNow ? '保存中…' : '保存修改'))),
+            detailView === 'archive'
+              ? ((archSavedAt && !archDirty && !archSaving) ? h('span', { className: 'nst-saved-chip' },
+                h(Icon, { name: 'check', size: 13, strokeWidth: 2.2 }), '档案已保存 · ' + formatClock(archSavedAt)) : null)
+              : [
+                (props.savedAt && !dirty && !savingNow) ? h('span', { key: 'saved', className: 'nst-saved-chip' },
+                  h(Icon, { name: 'check', size: 13, strokeWidth: 2.2 }), '已保存 · ' + formatClock(props.savedAt)) : null,
+                h('button', {
+                  key: 'reset', type: 'button', className: 'nst-btn nst-btn-sm nst-btn-ghost', onClick: props.onReset,
+                  disabled: !dirty || savingNow, title: '放弃未保存的修改，恢复到上次保存的内容',
+                }, h(Icon, { name: 'refresh', size: 14 }), '还原'),
+                h('button', {
+                  key: 'save', type: 'button', className: 'nst-btn nst-btn-primary', onClick: props.onSave,
+                  disabled: !dirty || savingNow, 'aria-busy': savingNow ? 'true' : undefined,
+                }, savingNow ? h(Spinner) : h(Icon, { name: 'check', size: 16, strokeWidth: 2 }), savingNow ? '保存中…' : '保存修改'),
+              ])),
 
+        // ---------------- 二级视图切换：作品信息（默认）｜创作档案 ----------------
+        h('div', { className: 'nst-detail-subtabs', role: 'tablist', 'aria-label': '作品详情视图' },
+          h('button', {
+            type: 'button', role: 'tab', id: 'nst-detail-subtab-info', className: 'nst-detail-subtab',
+            'aria-selected': detailView === 'info' ? 'true' : 'false', tabIndex: detailView === 'info' ? 0 : -1,
+            onClick: () => selectDetailView('info'), onKeyDown: onSubTabKeyDown,
+          }, h(Icon, { name: 'pen', size: 14 }), '作品信息'),
+          h('button', {
+            type: 'button', role: 'tab', id: 'nst-detail-subtab-archive', className: 'nst-detail-subtab',
+            'aria-selected': detailView === 'archive' ? 'true' : 'false', tabIndex: detailView === 'archive' ? 0 : -1,
+            onClick: () => selectDetailView('archive'), onKeyDown: onSubTabKeyDown,
+          }, h(Icon, { name: 'bookOpen', size: 14 }), '创作档案',
+            archDirty ? h('span', { className: 'nst-detail-subtab-dot', 'aria-label': '创作档案有未保存的修改', role: 'img' }) : null)),
+
+        detailView === 'archive' ? archiveNode : [
         (showErrors && issues.length > 0) ? h(Alert, {
           tone: 'error', role: 'alert', className: 'nst-mt',
           title: '还有 ' + issues.length + ' 处内容需要先完善，暂时不能保存',
@@ -4129,28 +4699,87 @@ window.__ModuleLoader__.load({
                     })),
                   h(Field, { id: bid + '-status', label: '连载状态' },
                     h(Select, { id: bid + '-status', value: draft.status, options: STATUS_OPTIONS, onChange: (v) => setField('status', v) }))),
-                h(Field, { id: bid + '-tags', label: '题材标签', hint: '用逗号或顿号分隔，实时生成', error: tagsErr },
-                  h(TextInput, {
-                    id: bid + '-tags', value: draft.tagsText, onChange: (e) => setField('tagsText', e.target.value),
-                    placeholder: '例如：古风世情、古言探案、1v1双强', maxLength: 600, autoComplete: 'off',
-                    invalid: !!tagsErr, 'aria-describedby': tagsErr ? bid + '-tags-err' : undefined,
-                  }),
-                  h('div', { className: 'nst-tag-preview' },
-                    tagPreview.length
-                      ? tagPreview.map((t, i) => h('span', { className: 'nst-tag-chip', key: t + '-' + i },
-                        h('span', { className: 'nst-tag-hash', 'aria-hidden': 'true' }, '#'),
-                        t,
-                        h('button', {
-                          type: 'button', className: 'nst-tag-x', 'aria-label': '移除标签 ' + t, title: '移除标签',
-                          onClick: () => removeTag(t),
-                        }, h(Icon, { name: 'x', size: 11, strokeWidth: 2.2 }))))
-                      : h('span', { className: 'nst-tags-empty' }, '尚未添加标签，输入后会自动生成。'))),
-                h(Field, { id: bid + '-synopsis', label: '作品简介', hint: '显示在书架与后续投稿资料中' },
-                  h(TextArea, {
-                    id: bid + '-synopsis', rows: 5, value: draft.synopsis, onChange: (e) => setField('synopsis', e.target.value),
-                    placeholder: '用两三句话写下故事的核心钩子与卖点…', maxLength: 4000,
-                  })),
+                // ---------------- 平台对齐字段（对应番茄作家后台的分类 / 标签 / 简介） ----------------
+                h('div', { className: 'nst-pf-block' },
+                  h('div', { className: 'nst-pf-head' },
+                    h('h4', { className: 'nst-pf-title' }, h(Icon, { name: 'cloud', size: 14 }), '平台对齐信息'),
+                    h('p', { className: 'nst-pf-sub' }, PLATFORM_FIELD_HINT)),
+                  h('div', { className: 'nst-grid-2' },
+                    h('div', { className: 'nst-field' },
+                      h('div', { className: 'nst-field-head' },
+                        h('span', { className: 'nst-label', id: bid + '-tr-label' }, '目标读者'),
+                        h('span', { className: 'nst-hint' }, '番茄作家后台「目标读者」')),
+                      h('div', { className: 'nst-seg', role: 'radiogroup', 'aria-labelledby': bid + '-tr-label' },
+                        [{ value: '', label: '未设置', key: 'none' }, { value: '男频', label: '男频', key: 'male' }, { value: '女频', label: '女频', key: 'female' }].map((opt) => h('button', {
+                          type: 'button', key: opt.key, id: bid + '-targetReader-' + opt.key, role: 'radio',
+                          className: 'nst-seg-btn', 'aria-checked': draft.targetReader === opt.value ? 'true' : 'false',
+                          'data-on': draft.targetReader === opt.value ? '1' : '0', disabled: savingNow,
+                          onClick: () => setField('targetReader', opt.value),
+                        }, opt.label)))),
+                    h(Field, { id: bid + '-signMode', label: '签约模式', hint: '番茄作家后台「签约模式」' },
+                      h(Select, {
+                        id: bid + '-signMode', value: draft.signMode || '',
+                        options: [{ value: '', label: '未设置' }, { value: '连载', label: '连载' }, { value: '半连载', label: '半连载' }, { value: '完本', label: '完本' }],
+                        disabled: savingNow, onChange: (v) => setField('signMode', v),
+                      }))),
+                  h('div', { className: 'nst-grid-2 nst-mt-sm' },
+                    h(Field, { id: bid + '-protag-1', label: '主角1', hint: '1–5 个字，可留空', error: liveErr('protagonist-1') },
+                      h(TextInput, {
+                        id: bid + '-protag-1', value: protagVals[0], maxLength: PLATFORM_PROTAG_LEN, autoComplete: 'off',
+        placeholder: '例如：林夏', onChange: (e) => setProtagonist(0, e.target.value),
+                        invalid: !!liveErr('protagonist-1'), 'aria-describedby': liveErr('protagonist-1') ? bid + '-protag-1-err' : undefined,
+                      })),
+                    h(Field, { id: bid + '-protag-2', label: '主角2', hint: '选填 · 1–5 个字，不可与主角1相同', error: liveErr('protagonist-2') },
+                      h(TextInput, {
+                        id: bid + '-protag-2', value: protagVals[1], maxLength: PLATFORM_PROTAG_LEN, autoComplete: 'off',
+                        placeholder: '选填', onChange: (e) => setProtagonist(1, e.target.value),
+                        invalid: !!liveErr('protagonist-2'), 'aria-describedby': liveErr('protagonist-2') ? bid + '-protag-2-err' : undefined,
+                      }))),
+                  liveErr('protagonists') ? h('p', { className: 'nst-field-error nst-mt-xs', role: 'alert', id: bid + '-protagonists-err' }, liveErr('protagonists')) : null,
+
+                  h('div', { className: 'nst-pf-group' },
+                    h('div', { className: 'nst-pf-group-head' },
+                      h('h5', { className: 'nst-pf-group-title' }, h(Icon, { name: 'bookOpen', size: 14 }), '阅读标签'),
+                      h('span', { className: 'nst-pf-group-hint' }, '主分类 1 项；主题 / 角色 / 情节各最多 2 项；每项 ≤30 字')),
+                    h(Field, { id: bid + '-rt-main', label: '主分类', hint: '选填 · 最多 1 项 · ≤30 字', error: liveErr('readingTags-main') },
+                      h(TextInput, {
+                        id: bid + '-rt-main', value: str(rTags.main), maxLength: PLATFORM_TAG_LEN, autoComplete: 'off',
+                        placeholder: '例如：古风世情', disabled: savingNow,
+                        onChange: (e) => setTagField('readingTags', 'main', e.target.value),
+                        invalid: !!liveErr('readingTags-main'), 'aria-describedby': liveErr('readingTags-main') ? bid + '-rt-main-err' : undefined,
+                      })),
+                    h('div', { className: 'nst-tag-grid' },
+                      READING_TAG_KEYS.map((g) => h(TagGroupEditor, {
+                        key: 'rt-' + g, id: bid + '-rt-' + g, label: READING_TAG_LABELS[g], tags: asArray(rTags[g]), max: READING_TAG_LIMITS[g],
+                        error: liveErr('readingTags-' + g), disabled: savingNow,
+        placeholder: g === 'theme' ? '如：古言探案、宅斗' : (g === 'role' ? '如：1v1双强、团宠' : '如：迷雾探案、复仇'),
+                        onChange: (next) => setTagField('readingTags', g, next),
+                      })))),
+
+                  h('div', { className: 'nst-pf-group' },
+                    h('div', { className: 'nst-pf-group-head' },
+                      h('h5', { className: 'nst-pf-group-title' }, h(Icon, { name: 'quote', size: 14 }), '内容标签'),
+                      h('span', { className: 'nst-pf-group-hint' }, '情节 ≤4 / 情感 ≤2 / 人设 ≤4 / 世界观 ≤1；每项 ≤30 字')),
+                    h('div', { className: 'nst-tag-grid' },
+                      CONTENT_TAG_KEYS.map((g) => h(TagGroupEditor, {
+                        key: 'ct-' + g, id: bid + '-ct-' + g, label: CONTENT_TAG_LABELS[g], tags: asArray(cTags[g]), max: CONTENT_TAG_LIMITS[g],
+                        error: liveErr('contentTags-' + g), disabled: savingNow,
+        placeholder: g === 'plot' ? '如：迷雾探案、反转' : (g === 'emotion' ? '如：暗恋成真、虐恋' : (g === 'persona' ? '如：女强、冷面判官' : '如：古代架空')),
+                        onChange: (next) => setTagField('contentTags', g, next),
+                      }))))),
+
+                h(Field, { id: bid + '-synopsis', label: '作品简介', hint: '显示在书架与后续投稿资料中 · 可留空 · 最多 500 字', error: liveErr('synopsis') },
+                  h('div', { className: 'nst-syn-wrap' },
+                    h(TextArea, {
+                      id: bid + '-synopsis', rows: 5, value: draft.synopsis, onChange: (e) => setField('synopsis', e.target.value),
+                      placeholder: '用两三句话写下故事的核心钩子与卖点…', maxLength: SYNOPSIS_MAX, disabled: savingNow,
+                      invalid: !!liveErr('synopsis'), 'aria-describedby': liveErr('synopsis') ? bid + '-synopsis-err' : bid + '-synopsis-count',
+                    }),
+                    h('div', { className: 'nst-counter-row' },
+                      h('span', { className: 'nst-counter', id: bid + '-synopsis-count', 'data-over': synopsisLen > SYNOPSIS_MAX ? '1' : undefined }, synopsisLen + ' / ' + SYNOPSIS_MAX),
+                      h('span', { className: 'nst-counter-hint' }, '当前字数 / 上限')))),
                 h('div', { className: 'nst-form-divider' }),
+
                 h('p', { className: 'nst-form-caption' }, h(Icon, { name: 'book', size: 14 }), '写作进度'),
                 h('div', { className: 'nst-grid-2' },
                   h(Field, { id: bid + '-chapters', label: '已写章数', hint: '同一章不同版本不重复计', error: chaptersErr },
@@ -4251,7 +4880,13 @@ window.__ModuleLoader__.load({
             h('button', {
               type: 'button', className: 'nst-btn nst-btn-primary', onClick: props.onSave,
               disabled: !dirty || savingNow, 'aria-busy': savingNow ? 'true' : undefined,
-            }, savingNow ? h(Spinner) : h(Icon, { name: 'check', size: 16, strokeWidth: 2 }), savingNow ? '保存中…' : (dirty ? '保存修改' : '已保存')))));
+            }, savingNow ? h(Spinner) : h(Icon, { name: 'check', size: 16, strokeWidth: 2 }), savingNow ? '保存中…' : (dirty ? '保存修改' : '已保存')))),
+        ],
+        archPending === 'info' ? h(GuardBar, {
+          text: '创作档案还有未保存的修改；切换回「作品信息」前，请先保存或放弃这些修改。',
+          onKeep: () => setArchPending(null),
+          onDiscard: () => { setArchPending(null); setArchDraft(archSections ? archiveSectionsFrom(archSections) : null); setArchNotice(''); setDetailView('info'); },
+        }) : null);
     }
 
     function GuardBar(props) {
@@ -5943,6 +6578,8 @@ window.__ModuleLoader__.load({
       const [tab, setTab] = useState('books');
       const [view, setView] = useState({ mode: 'shelf', bookId: '' });
       const [draft, setDraft] = useState(null);
+      const [archiveDirty, setArchiveDirty] = useState(false); // 创作档案子视图的未保存状态（由 BookDetail 上报）
+      const [detailNonce, setDetailNonce] = useState(0); // 详情视图重置（刷新放弃 / 重新打开时让 BookDetail 重新挂载）
       const [pendingNav, setPendingNav] = useState(null);
       const [saving, setSaving] = useState(false);
       const [saveError, setSaveError] = useState('');
@@ -6134,6 +6771,8 @@ window.__ModuleLoader__.load({
         setSaveError('');
         setShowErrors(false);
         setPendingNav(null);
+        setArchiveDirty(false);
+        setDetailNonce((n) => n + 1);
       };
 
       const goShelfNow = () => {
@@ -6234,7 +6873,7 @@ window.__ModuleLoader__.load({
 
       const requestTab = (next) => {
         if (next === tab) return;
-        if (tab === 'books' && dirty) {
+        if (tab === 'books' && (dirty || (view.mode === 'detail' && archiveDirty))) {
           setPendingNav({ type: 'tab', tab: next });
           return;
         }
@@ -6246,7 +6885,7 @@ window.__ModuleLoader__.load({
       };
 
       const requestBack = () => {
-        if (dirty) {
+        if (dirty || (view.mode === 'detail' && archiveDirty)) {
           setPendingNav({ type: 'shelf' });
           return;
         }
@@ -6255,7 +6894,7 @@ window.__ModuleLoader__.load({
 
       const requestRefresh = () => {
         if (refreshing || !data) return;
-        if ((tab === 'books' && dirty) || (tab === 'models' && modelDirty)) {
+        if ((tab === 'books' && (dirty || (view.mode === 'detail' && archiveDirty))) || (tab === 'models' && modelDirty)) {
           setPendingNav({ type: 'refresh' });
           return;
         }
@@ -6305,6 +6944,8 @@ window.__ModuleLoader__.load({
         setTab('books');
         setView({ mode: 'detail', bookId: id });
         setDraft(bookToDraft(found));
+        setArchiveDirty(false);
+        setDetailNonce((n) => n + 1);
         setSavedAt(null);
         setSaveError('');
         setShowErrors(false);
@@ -6419,6 +7060,10 @@ window.__ModuleLoader__.load({
             resetModelUi();
             reloadState({ refreshModel: true });
           } else {
+            if (archiveDirty) {
+              setArchiveDirty(false);
+              setDetailNonce((n) => n + 1);
+            }
             setSavedAt(null);
             setSaveError('');
             setShowErrors(false);
@@ -6431,19 +7076,22 @@ window.__ModuleLoader__.load({
       if (pendingNav) {
         if (pendingNav.type === 'tab') {
           const targetLabel = TAB_LABEL[pendingNav.tab] || pendingNav.tab;
-          guardText = tab === 'models'
-            ? '切换到「' + targetLabel + '」前，请先保存或放弃当前的模型设置修改。'
-            : '切换到「' + targetLabel + '」前，请先保存或放弃当前作品的修改。';
+          if (tab === 'models') guardText = '切换到「' + targetLabel + '」前，请先保存或放弃当前的模型设置修改。';
+          else if (archiveDirty && dirty) guardText = '切换到「' + targetLabel + '」前，请先保存或放弃当前作品的修改与创作档案的未保存内容。';
+          else if (archiveDirty) guardText = '切换到「' + targetLabel + '」前，请先保存或放弃当前的创作档案修改。';
+          else guardText = '切换到「' + targetLabel + '」前，请先保存或放弃当前作品的修改。';
         } else if (pendingNav.type === 'shelf') {
-          guardText = '返回书架前，请先保存或放弃当前作品的修改。';
+          if (archiveDirty && dirty) guardText = '返回书架前，请先保存或放弃当前作品的修改与创作档案的未保存内容。';
+          else if (archiveDirty) guardText = '返回书架前，请先保存或放弃当前的创作档案修改。';
+          else guardText = '返回书架前，请先保存或放弃当前作品的修改。';
         } else if (pendingNav.type === 'clearAssignments') {
           guardText = '清空全部岗位会移除当前草稿中所有岗位的主用与备用模型选择（模型池保持不变）；请确认是否继续。';
         } else if (pendingNav.type === 'restoreDefaults') {
           guardText = '恢复默认方案会用默认的模型池与岗位分配覆盖当前未保存的草稿修改；请确认是否继续。';
         } else {
-          guardText = tab === 'models'
-            ? '刷新会重新读取最新数据，当前未保存的模型设置修改将被覆盖。'
-            : '刷新会重新读取最新数据，当前未保存的修改将被覆盖。';
+          if (tab === 'models') guardText = '刷新会重新读取最新数据，当前未保存的模型设置修改将被覆盖。';
+          else if (archiveDirty && !dirty) guardText = '刷新会重新读取最新数据，当前未保存的创作档案修改将被覆盖。';
+          else guardText = '刷新会重新读取最新数据，当前未保存的修改将被覆盖。';
         }
       }
 
@@ -6513,10 +7161,11 @@ window.__ModuleLoader__.load({
         });
       } else if (view.mode === 'detail' && book && draft && compile) {
         content = h(BookDetail, {
-          key: book.id,
+          key: book.id + ':' + detailNonce,
           book: book, platforms: platforms, draft: draft, issues: issues,
           showErrors: showErrors, dirty: dirty, saving: saving, saveError: saveError, savedAt: savedAt,
           setDraft: setDraft, onSave: saveBook, onReset: resetDraftToSaved, onBack: requestBack,
+          onArchiveDirtyChange: setArchiveDirty,
         });
       } else {
         content = h(ShelfView, { books: books, onOpen: openBook, onRefresh: requestRefresh, refreshing: refreshing });

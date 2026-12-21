@@ -12,6 +12,7 @@ import {
   createFanqieChannel, getChannelSummary, LOGIN_URL, CHANNEL_NOTICE,
 } from './lib/fanqie-channel.js';
 import { createFanqiePublisher } from './lib/fanqie-publish.js';
+import { getArchive, saveArchive } from './lib/archive.js';
 
 export const inject = ['webServer'];
 export const BASE = '/novel-studio/api';
@@ -268,6 +269,29 @@ export function apply(ctx, rawConfig, deps = {}) {
     const body = await readJson(req, MAX_BODY_BYTES);
     const book = saveBook(config, body);
     sendJson(res, 200, { ok: true, book });
+  });
+
+  // GET /novel-studio/api/books/archive?id=<id> —— 读取每本书的创作/拆书档案（不存在时只读汇编 seed，不写盘）
+  register('/books/archive', async (req, res) => {
+    requireMethod(req, 'GET');
+    let id = null;
+    try {
+      id = new URL(req.url || '/', 'http://127.0.0.1').searchParams.get('id');
+    } catch {
+      id = null;
+    }
+    if (id === null || id === '') throw new StudioError(400, 'INVALID_ID', '缺少作品 ID（查询参数 id）');
+    const result = getArchive(config, id);
+    sendJson(res, 200, { ok: true, archive: result.archive, seeded: result.seeded });
+  });
+
+  // POST /novel-studio/api/books/archive/save —— 保存档案（允许部分 sections；首次保存才落盘 archive.json）
+  register('/books/archive/save', async (req, res) => {
+    requireMethod(req, 'POST');
+    requireTrustedWrite(req);
+    const body = await readJson(req, MAX_BODY_BYTES);
+    const saved = saveArchive(config, body);
+    sendJson(res, 200, { ok: true, archive: saved.archive, seeded: false });
   });
 
   // POST /novel-studio/api/accounts/save —— DPAPI 加密保存登录信息（只回安全视图）

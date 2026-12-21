@@ -1554,7 +1554,7 @@ test('m) client.js 静态扫描：语法 / CSS 配平 / 危险模式 / 外链 / 
   assert.ok(!/(getJson|postJson|fetch)\(\s*'\/fanqie\/upload'/.test(src), '不应调用 /fanqie/upload');
   const apiCalls = [...new Set((src.match(/(?:getJson|postJson)\(\s*'\/[^']+'/g) || []).map((s) => s.replace(/^(getJson|postJson)\(\s*'/, '').replace(/'$/, '')))];
   const allowed = new Set([
-    '/state', '/books/save', '/accounts/save', '/accounts/clear',
+    '/state', '/books/save', '/books/archive?id=', '/books/archive/save', '/accounts/save', '/accounts/clear',
     '/model-settings/save', '/fanqie/status', '/fanqie/login/open',
     '/fanqie/probe', '/fanqie/login/close', '/fanqie/profile/reset',
     '/fanqie/publish/status', '/fanqie/publish/chapter',

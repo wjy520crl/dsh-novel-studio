@@ -4,7 +4,8 @@
 
 | 版本 | 是否接收安全修复 |
 | --- | --- |
-| 0.1.x | 是 |
+| 0.2.x | 是 |
+| 0.1.x | 否（建议升级到 0.2.x） |
 
 Novel Studio 是一个**仅面向 Windows 的本地 DSH 插件**。我们关注的是插件自身引入的安全问题；平台账号处置、平台规则争议或第三方服务问题不属于本项目安全响应范围。
 
@@ -45,7 +46,7 @@ Novel Studio 是一个**仅面向 Windows 的本地 DSH 插件**。我们关注�
 ## 发布与仓库卫生
 
 - 仓库不包含任何真实用户数据、私钥、Cookie、Token、账号或平台书号；测试只使用临时目录与合成/虚构夹具。
-- 提交前维护者应运行 `node --test tests/*.test.mjs`，并检查 `git diff` 与暂存文件不含个人数据根、`channel/`、`audit/`、`secrets.vault.json*`、`studio-data.json*` 或真实截图。
+- 提交前维护者应运行 `node --test tests/*.test.mjs`，并检查 `git diff` 与暂存文件不含个人数据根、`channel/`、`audit/`、`secrets.vault.json*`、`studio-data.json*`、真实 `meta.json` / `archive.json` 或真实截图。
 - 依赖面为零；若未来引入第三方代码，必须同步更新 `NOTICE` 与许可证审查。
 
 ## 披露

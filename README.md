@@ -29,8 +29,10 @@
 
 | 模块 | 能做什么 |
 | --- | --- |
-| **左侧栏入口** | 安装后在 DSH 侧边栏出现「小说工坊」，打开即进入单页面工作台，分为「作品书架」「模型设置」「平台账号」三个分区。 |
-| **作品与参考母本** | 管理每本书的标题、笔名、状态、题材标签、简介、写作进度；维护参考母本列表（书名、作者、平台、链接、卖点、可迁移要点、相似度、原创隔离声明、证据日期、来源），以及上传平台计划。保存为原子写并保留 `.bak` 备份。 |
+| **左侧栏入口** | 安装后在 DSH 侧边栏出现「小说工坊」，打开即进入单页面工作台，分为「作品书架」「模型设置」「平台账号」三个分区；作品详情内设「作品信息｜创作档案」两个二级视图。 |
+| **作品与参考母本** | 管理每本书的标题、笔名、连载状态、写作进度、简介（≤500 字）、平台对齐信息；维护参考母本列表（书名、作者、平台、链接、卖点、可迁移要点、相似度、原创隔离声明、证据日期、来源），以及上传平台计划。保存为原子写并保留 `.bak` 备份。 |
+| **平台对齐信息（v0.2.0 新增）** | 按番茄作家后台的字段口径整理元数据：目标读者、签约模式、最多 2 位主角、阅读标签（主分类 / 主题 / 角色 / 情节）、内容标签（情节 / 情感 / 人设 / 世界观）、简介 500 字上限；带前端行内提示与后端严格校验。仅在本机保存整理，不会自动同步或提交到平台后台。 |
+| **创作 / 拆书档案（v0.2.0 新增）** | 每本书独立的 `archive.json`，固定 8 个分区（世界观、规则/力量·数值体系、人物与关系、大纲、章节拆书卡/细纲卡、文风与写作圣经、伏笔/事实/连续性账本、拆书与对标研究），支持分节 Markdown 编辑、独立草稿与脏守卫、部分保存、自动 `.bak`；旧项目可从既有 `bible/`、`outlines/`、`research/` 文件只读汇编初稿。 |
 | **上传平台与登录备忘** | 记录平台账号标识与登录状态（未配置 / 待验证 / 本人已确认），可选保存口令、Token 或会话备忘；口令类密文只以 Windows DPAPI 加密后落盘，界面与接口只返回掩码与「是否已保存」。 |
 | **模型池与 26 岗模型分配** | 预置 3 个内置模型位（`local-strata`、`api-main`、`api-flash-1017`），模型池合计最多 12 个（含内置与自定义）；为 26 个创作岗位分别设置主用模型与可选备用，另可填写只读参考方案。默认预填一套起手方案，**所有岗位都可自由修改或留空**。 |
 | **更新计划（schedule）** | 为每本书保存写作与上传的更新计划：是否启用、每周哪几天、几点（默认时区 `Asia/Shanghai`）；上传支持「按计划时间」或「新章定稿后」两种模式。当前仅负责配置持久化与校验。 |
@@ -43,6 +45,7 @@
 - **没有内置定时器。** 更新计划只是保存在 `meta.json` 里的配置，当前版本**不会自动触发写作或上传**；需要自动执行时，请自行把它接入 DSH 的定时任务或外部调度器。
 - **不新建平台新书、不存草稿、不管理封面/定时发布。** 自动发布只面向「作品已在番茄作者后台存在，且已在工坊绑定书号」的新章节送审场景。
 - **不自动登录、不填写验证码/短信/扫码。** 验证码、风控、协议勾选、未知弹窗出现时流程会停止并如实报告，不会绕过。
+- **不代写 / 不代填创作档案，也不自动同步平台字段。** 平台对齐信息与创作档案都是本地元数据，插件不会替你向平台后台提交这些字段，也不会自动生成档案内容；最终以后台审核与实际填写为准。
 
 ---
 
@@ -78,12 +81,61 @@
 - 回填是幂等的：已存在的 `meta.json` 永不覆盖；损坏的 `meta.json` 不会被覆盖或展示，保存时会明确报错。
 - 也可以不建任何项目文件夹，直接把作品资料填进 `projects/<id>/meta.json`（字段见 [架构说明](docs/ARCHITECTURE.md)）。
 
-### 2. 维护档案
+### 2. 维护作品档案
 
-进入「作品书架」→ 选择作品，即可编辑笔名、状态、题材标签、简介、进度、参考母本与上传平台计划。
+进入「作品书架」→ 选择作品，默认打开「作品信息」二级视图（另一个二级视图是「创作档案」）。
+
+**基础信息与参考母本**：可编辑笔名、连载状态、写作进度、参考母本与上传平台计划。历史字段 `genreTags` 仍保留在存储模型中用于兼容旧数据，新界面不再提供旧题材标签输入，改用下面的平台对齐字段。
 
 - 参考母本字段用于记录**你从公开简介、拆书笔记或阅读中提炼的抽象方法**；请自行确保原创隔离，不搬运他人正文、人物、桥段与对白。
 - 上传平台计划里的 `bookId` 是后续自动发布绑定的依据：**只有 `platformId = fanqie` 且 `bookId` 非空的平台条目才会被视为已绑定作品**。书号请从你自己的作者后台获取。
+
+#### 2.1 平台对齐信息（`meta.json` 字段）
+
+「作品信息」里的「平台对齐信息」按番茄作家后台的字段口径整理元数据。它**只在本机保存、展示与校验**，不会自动同步到番茄后台；标签可自定义，具体以平台审核为准。
+
+| 字段 | 类型 | 约束（保存时严格校验） |
+| --- | --- | --- |
+| `targetReader` | 字符串枚举 | `""`（未设置）/ `"男频"` / `"女频"` |
+| `signMode` | 字符串枚举 | `""`（未设置）/ `"连载"` / `"半连载"` / `"完本"` |
+| `protagonists` | 字符串数组 | 最多 **2** 位主角；每个名字 trim 后 **1–5** 个字符；按输入顺序去重；非数组、空项、非字符串、超长或去重后超过 2 个均拒绝 |
+| `synopsis` | 字符串 | 最多 **500** 字符（旧版上限为 4000）。旧 `meta.json` 中超长简介读取时原样保留、不截断；再次保存该字段时按 500 校验 |
+| `readingTags` | 对象 | `main`：主分类，可选字符串，trim 后 ≤30 字；`theme`（主题）≤2 项、`role`（角色）≤2 项、`plot`（情节）≤2 项。每项 trim 后 1–30 字、去重；省略的子键按默认空值补齐 |
+| `contentTags` | 对象 | `plot`（情节）≤4 项、`emotion`（情感）≤2 项、`persona`（人设）≤4 项、`worldview`（世界观）≤1 项。每项 trim 后 1–30 字、去重；省略的子键按默认空值补齐 |
+
+- 默认值：`targetReader=""`、`signMode=""`、`protagonists=[]`、`readingTags={main:"",theme:[],role:[],plot:[]}`、`contentTags={plot:[],emotion:[],persona:[],worldview:[]}`；旧档案回填与通用回填都会带上这些默认值。
+- 校验失败返回 `400 INVALID_PLATFORM_FIELDS`（中文消息），整笔 patch 不落盘：`meta.json`、`.bak` 与 `updatedAt` 均不变。
+- 读取旧 `meta.json`（缺新字段）时返回默认值且不改盘；单个已存字段损坏/类型不符时仅该字段回退默认，其余合法字段保留、整本书仍可读；下次保存时写回规范值。
+- 保存时 `protagonists`、`readingTags`、`contentTags` 为整值替换（不是子键合并）；`title` 上限仍为 120 且只读，不因旧数据中的长书名而读崩，前端另有书名编辑提示。
+- 界面在输入阶段给出行内错误提示（主角超 5 字、两位主角相同、简介超 500、标签超限或超 30 字等）并阻止保存；后端始终是最终校验方。
+
+#### 2.2 创作档案 / 拆书档案（`archive.json`）
+
+作品详情切换到「创作档案」二级视图（首次切换时懒加载）即可分节编辑。档案保存在与 `meta.json` 并列的 `projects/<id>/archive.json`，独立成文件以避免 `meta.json` 膨胀；**不进入 `GET /state`**，也不写入 `studio-data.json`。固定 8 个分区（顺序固定，全部为 Markdown / 纯文本字符串）：
+
+| 顺序 | key | 中文标题 | 建议内容 |
+| --- | --- | --- | --- |
+| 1 | `worldview` | 世界观 | 世界规则、地理势力、历史、禁忌 |
+| 2 | `systems` | 规则 / 力量·数值体系 | 等级、晋升、资源、经济或数值体系 |
+| 3 | `characters` | 人物与关系 | 角色功能、欲望、弧光、关系网 |
+| 4 | `outline` | 大纲 | 全书主线、分卷、章纲、关键节点 |
+| 5 | `chapters` | 章节拆书卡 / 细纲卡 | 逐章事件、冲突、爽点、钩子、伏笔 |
+| 6 | `style` | 文风与写作圣经 | 叙事视角、语言风格、节奏与禁忌 |
+| 7 | `ledger` | 伏笔 / 事实 / 连续性账本 | 伏笔埋设与回收、既定事实、连续性检查 |
+| 8 | `research` | 拆书与对标研究 | 母本题材引擎、节奏、卖点、原创红线 |
+
+**大小与结构限制**：每节 ≤ **150,000** 字符；合并后的 8 节总长度 ≤ **220,000** 字符（UTF-16 字符数）；只允许上述 8 个键，值必须是字符串，超出或出现未知键返回 `400 INVALID_ARCHIVE`。界面显示 8 节与总字数计数、保存状态与 dirty 提示，档案草稿与作品信息草稿互相独立。
+
+**HTTP API**（均位于 `/novel-studio/api`，沿用 DSH 默认认证；POST 还需写请求防伪头与 JSON）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/books/archive?id=<项目ID>` | 成功返回 `{ ok:true, archive:{ schemaVersion:1, id, updatedAt, sections }, seeded }`。`archive.json` 不存在时返回从既有项目文件只读汇编的初稿（`seeded:true`、`updatedAt:""`），**不写盘**；存在且有效时 `seeded:false`；存在但损坏/不合规 → `409 ARCHIVE_UNREADABLE`（绝不静默覆盖）。缺失/非法 `id` → `400 INVALID_ID`；项目不存在 → `404 BOOK_NOT_FOUND`。 |
+| POST | `/books/archive/save` | 请求体 `{ id, sections:{ <8 个固定键的任意子集>: string } }`。允许部分保存：未提供的节保留当前内容（首次保存以 seed 初稿为底），首次保存即原子写出完整 8 节的 `archive.json` 并保留 `.bak`，更新 `updatedAt`；返回 `{ ok:true, archive, seeded:false }`。非法参数 `400 INVALID_ARCHIVE`（缺/非法 id 为 `400 INVALID_ID`，项目不存在 `404 BOOK_NOT_FOUND`）；既有 `archive.json` 损坏 → `409 ARCHIVE_UNREADABLE` 且不覆盖。 |
+
+**旧项目只读 seed 汇编规则**（仅当 `archive.json` 尚不存在）：`worldview ← bible/world.md`；`characters ← bible/characters.md`；`outline ← outlines/vol01-outline.md`；`style ← 依次取首个存在且可读的 bible/style-v2.1.md → bible/style-v2.0.md → bible/style.md`；`research ← research/target-analysis.md`；`systems` / `chapters` / `ledger` 为空串。只读初稿不会落盘，首次保存后以 `archive.json` 内容为准；保存不会改动 `meta.json`、原始稿件或研究文件。没有删除档案的 API。
+
+> 档案内容完全由你编辑与保存，插件不会自动生成 AI 内容；它属于个人创作资料，请勿把真实 `archive.json` 提交到公开仓库。
 
 ### 3. 番茄通道登录（只读检测）
 
@@ -171,7 +223,7 @@ node --test tests/*.test.mjs
 | `openLoginUrl` | `https://fanqienovel.com/writer/zone/` | 番茄作者专区入口；仅接受 http(s) 绝对地址，非法值回退默认。 |
 | `browserPath` | 自动探测 | 可选；指定 Chrome/Edge 可执行文件路径（适合非标准安装位置）。 |
 
-**默认数据根**：`~/.dsh/dsh-novel-studio`（即 `path.join(os.homedir(), '.dsh', 'dsh-novel-studio')`；Windows 下通常是 `C:\Users\<你的用户名>\.dsh\dsh-novel-studio`）。源码不写死任何用户名或个人路径。
+**默认数据根**：`~/.dsh/dsh-novel-studio`（即 `path.join(os.homedir(), '.dsh', 'dsh-novel-studio')`；Windows 下位于当前用户主目录下的 `.dsh\dsh-novel-studio`）。源码不写死任何用户名或个人路径。
 
 专用 Chrome profile 默认位于 `<dataRoot>/channel/fanqie/profile`；`FANQIE_PROFILE_DIR` 环境变量可覆盖底层 CDP 模块的默认 profile 位置（一般不需要设置）。
 
@@ -215,7 +267,8 @@ dsh-novel-studio/
 │  ├─ zh.json
 │  └─ en.json
 ├─ lib/
-│  ├─ store.js                # 数据根解析、原子写/串行队列、回填、作品/模型/计划校验、安全状态视图
+│  ├─ store.js                # 数据根解析、原子写/串行队列、回填、作品/平台字段/模型/计划校验、安全状态视图
+│  ├─ archive.js              # 每本书创作/拆书档案：8 节 schema、只读 seed 汇编、部分保存、archive.json 原子写
 │  ├─ vault.js                # Windows DPAPI 保险库（Node ↔ PowerShell stdin/stdout）
 │  ├─ fanqie-channel.js       # 专用 Chrome 登录窗口、只读登录检测、状态持久化、profile 重置
 │  ├─ fanqie-publish.js       # 发布任务编排：候选发现、绑定校验、防重、串行、状态映射
@@ -223,7 +276,7 @@ dsh-novel-studio/
 │     ├─ cdp.mjs              # 零依赖 CDP 原语（DevToolsActivePort、/json/list、WebSocket）
 │     ├─ draft.mjs            # 定稿 Markdown 清洗、分段、统计、回环比对
 │     └─ fanqie-flow.mjs      # 作者后台页面流程与停止条件（PilotStop）
-├─ tests/                     # node:test 自动化测试（全部使用临时目录与合成夹具）
+├─ tests/                     # node:test 自动化测试（10 个文件；全部使用临时目录与合成夹具）
 ├─ examples/trial01/          # 可选的虚构演示工作区（不含任何真实作品或账号）
 ├─ docs/ARCHITECTURE.md       # 架构、API 路由、数据模型与发布状态说明
 ├─ README.md
@@ -238,7 +291,8 @@ dsh-novel-studio/
 
 ```text
 <dataRoot>/
-├─ projects/<id>/meta.json            # 每本书的档案（+ .bak）
+├─ projects/<id>/meta.json            # 每本书的作品信息：基础字段、参考母本、平台对齐字段、更新计划（+ .bak）
+├─ projects/<id>/archive.json         # 每本书的创作/拆书档案：8 个固定 section（+ .bak；首次保存时才生成）
 ├─ studio-data.json                   # 账号元数据、界面设置、模型池与 26 岗分配（+ .bak）
 ├─ secrets.vault.json                 # 仅 DPAPI 密文与算法标识（+ .bak），绝不含明文
 └─ channel/
@@ -248,7 +302,7 @@ dsh-novel-studio/
    └─ audit/<jobId>/                  # 发布过程的截图/日志（可能含页面内容，仅本机留存）
 ```
 
-> 数据根下的一切（尤其是 `projects/`、`channel/`、`secrets.vault.json`、`studio-data.json`）都属于**个人运行数据**，不应提交到 Git 或公开分享。仓库的 `.gitignore` 已默认排除这些路径。
+> 数据根下的一切（尤其是 `projects/` 下的真实 `meta.json` / `archive.json`、`channel/`、`secrets.vault.json`、`studio-data.json`）都属于**个人运行数据**，不应提交到 Git 或公开分享。仓库的 `.gitignore` 已默认排除这些路径。
 
 ---
 
@@ -261,15 +315,20 @@ node --test tests/*.test.mjs
 npm test
 ```
 
+当前开源版（v0.2.0）共 **10 个测试文件、128 项测试**：**127 项通过，1 项跳过**（可选真实 Chrome 活体探针，默认跳过，`FANQIE_LIVE_PROBE=1` 时启用），**0 失败**。实际数量以你本机输出为准。
+
 | 测试文件 | 覆盖范围 |
 | --- | --- |
 | `tests/backend.test.mjs` | 数据层、回填、作品保存/校验、模型设置、DPAPI 保险库、HTTP 路由与写防伪、错误形状（全部使用临时目录与合成 canary 字符串）。 |
+| `tests/platform-fields.test.mjs` | v0.2.0 新增：平台对齐字段的默认值、旧 `meta.json` 兼容与逐字段容错、保存/去重/trim/整值替换、`400 INVALID_PLATFORM_FIELDS` 非法矩阵、HTTP 往返与不落盘保证。 |
+| `tests/archive.test.mjs` | v0.2.0 新增：档案 8 节 schema/seed 汇编与优先级、首次/部分保存与 `.bak`、损坏存档 `409 ARCHIVE_UNREADABLE` 不覆盖、单节/总上限、删改不改原稿、HTTP 路由（认证要求、405/403/413/400/404/409）。 |
 | `tests/schedule.test.mjs` | 每本书更新计划的默认值、读取、保存、合并、校验与 HTTP 往返。 |
 | `tests/model-settings.test.mjs` | 模型池、26 岗分配、默认方案、第三台内置模型迁移、引用完整性、HTTP 保存与并发回归。 |
 | `tests/fanqie-channel.test.mjs` | 登录分类、专用 Chrome 启动参数、只读探针与失败关闭、profile 重置、路由。含 1 条默认跳过的可选活体探针（`FANQIE_LIVE_PROBE=1`）。 |
 | `tests/fanqie-publish.test.mjs` | 候选章节发现、绑定校验、防重、单任务串行、状态映射、失败不重试、任务持久化、HTTP 往返（注入假 runner，不触达真实平台）。 |
 | `tests/ui-accounts-fanqie.test.mjs` | 用自写迷你渲染器在 `vm` 中加载真实 `client.js`，回归账号工作台结构、键盘走查、双确认、轮询、故障隔离与静态规范。 |
-| `tests/portability.test.mjs` | 开源版新增：默认数据根可移植性、环境变量优先级、默认不写入演示数据、演示 seed 仅显式启用、CDP profile 默认路径、发行元数据与隐私静态卫生。 |
+| `tests/ui-book-info-archive.test.mjs` | v0.2.0 新增：作品信息的平台对齐区与「创作档案」二级视图 UI 回归——默认值、输入交互与上限提示、保存 patch/回显、校验失败、还原/脏守卫、档案懒加载、8 节切换、部分保存、失败重试与旧后端 404 兼容提示。 |
+| `tests/portability.test.mjs` | 开源版新增：默认数据根可移植性、环境变量优先级、默认不写入演示数据、演示 seed 仅显式启用、`archive.js` 遵循环境变量、CDP profile 默认路径、发行元数据与隐私静态卫生。 |
 
 测试安全约定：所有测试的 `dataRoot` 均为系统临时目录；平台调用全部使用注入的 fake runner / 假 CDP；不访问真实账号、真实作品数据或真实发布接口。部分用例会在本机调用 PowerShell DPAPI 加解密**合成测试字符串**。
 
@@ -296,6 +355,8 @@ npm test
 - **只支持番茄小说一个平台**：平台目录当前仅 `fanqie`；「上传平台」字段可记录计划，但自动发布只对番茄生效。
 - **仅新章节送审**：不支持新建平台新书、另存草稿、封面、批量发布或定时自动发布；更新计划目前不驱动任何执行器。
 - **模型设置只是配置**：插件不调用模型，也不校验某个岗位的主用/备用是否真的被外部工作流采用。
+- **平台对齐信息不写回平台**：目标读者、签约模式、主角、阅读/内容标签与简介只是本机元数据，需要你在番茄作者后台自行填写；插件不会同步或校验平台是否接受。
+- **创作档案是纯文本记录**：不做 Markdown 渲染预览、不做 AI 自动汇编/补全，也没有多版本历史（仅 `archive.json` 的最近一份 `.bak`）；单节/总长度有上限，超限会拒绝保存。
 - **无内置撤销/版本历史**：每个数据文件只保留最近一份 `.bak`；重要内容请自行备份或用 Git 管理你的数据根。
 - **界面文案可能与最新能力略有滞后**：例如部分历史提示仍写着「不会自动上传」，实际能力边界以本 README 与 [架构说明](docs/ARCHITECTURE.md) 为准。
 - **测试覆盖边界**：自动化测试覆盖后端逻辑、UI 结构/交互与假浏览器流程；真实平台页面流程只能由你本人在授权账号上实测，本项目不保证其持续可用。

@@ -1150,7 +1150,7 @@ test('HTTP：/state 追加 fanqieChannel；GET status 只读不建目录；open/
     assert.equal(r.kind, 'exact');
     assert.equal(r.auth, undefined);
   }
-  assert.equal(m.routes.size, 13); // + 番茄自动发布（Phase 2）2 条：/fanqie/publish/status、/fanqie/publish/chapter
+  assert.equal(m.routes.size, 15); // + 自动发布 Phase 2 两条 + 档案 GET/POST 两条：/books/archive、/books/archive/save
   const stateDir = path.join(root, 'channel');
   const stateFile = path.join(stateDir, 'state.json');
   const profileDir = path.join(stateDir, 'fanqie', 'profile');

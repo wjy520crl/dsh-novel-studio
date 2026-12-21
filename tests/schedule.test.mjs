@@ -629,6 +629,11 @@ test('回填：默认不启用演示 seed，通用发现新写的 meta.json（�
   assert.deepEqual(trialMeta.uploadPlatforms, []);
   assert.deepEqual(trialMeta.progress, { writtenChapters: 0, wordCount: null, note: '' });
   assert.deepEqual(trialMeta.backfill, { version: 1, sources: ['proposals/original-pitch.md'] });
+  assert.equal(trialMeta.targetReader, '');
+  assert.equal(trialMeta.signMode, '');
+  assert.deepEqual(trialMeta.protagonists, []);
+  assert.deepEqual(trialMeta.readingTags, { main: '', theme: [], role: [], plot: [] });
+  assert.deepEqual(trialMeta.contentTags, { plot: [], emotion: [], persona: [], worldview: [] });
   const genMeta = readJson(path.join(genDir, 'meta.json'));
   assert.deepEqual(genMeta.schedule, DEFAULT_SCHEDULE, '通用新 meta 含默认 schedule');
   assert.equal(genMeta.title, '新书夹具标题');

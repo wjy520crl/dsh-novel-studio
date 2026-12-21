@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as store from '../lib/store.js';
+import { getArchive, saveArchive, ARCHIVE_SECTIONS } from '../lib/archive.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -115,6 +116,30 @@ test('默认（未设置 NOVEL_STUDIO_SEED_DEMO）：projects/trial01 只按通�
   assert.notDeepEqual(meta, store.buildDemoSeed());
 });
 
+test('lib/archive.js：未显式配置 dataRoot 时同样遵循 NOVEL_STUDIO_DATA_ROOT；只读 seed 不落盘，保存后才生成 archive.json', (t) => {
+  const root = tmpRoot(t);
+  withEnv(t, DATA_ROOT_ENV, root);
+  withEnv(t, SEED_ENV, undefined);
+  const dir = path.join(root, 'projects', 'demo01');
+  writeText(path.join(dir, 'meta.json'), JSON.stringify({ schemaVersion: 1, id: 'demo01', title: '虚构测试作品' }));
+  writeText(path.join(dir, 'bible', 'world.md'), '# 完全虚构的示例世界观\n');
+  const got = getArchive(undefined, 'demo01');
+  assert.equal(got.seeded, true);
+  assert.equal(got.archive.id, 'demo01');
+  assert.deepEqual(Object.keys(got.archive.sections), [...ARCHIVE_SECTIONS]);
+  assert.equal(got.archive.sections.worldview, '# 完全虚构的示例世界观\n');
+  assert.equal(fs.existsSync(path.join(dir, 'archive.json')), false, '不存在的档案只读 seed，不写盘');
+  const saved = saveArchive(undefined, { id: 'demo01', sections: { systems: '示例规则体系' } });
+  assert.equal(saved.seeded, false);
+  assert.equal(saved.archive.sections.systems, '示例规则体系');
+  assert.equal(saved.archive.sections.worldview, '# 完全虚构的示例世界观\n');
+  assert.ok(fs.existsSync(path.join(dir, 'archive.json')));
+  const again = getArchive(undefined, 'demo01');
+  assert.equal(again.seeded, false);
+  assert.equal(again.archive.sections.systems, '示例规则体系');
+  assert.equal(again.archive.sections.worldview, '# 完全虚构的示例世界观\n');
+});
+
 test('演示 seed 仅在显式启用时写入 trial01；环境变量与 {seedDemo} 都生效，projects 不存在时仍不创建任何文件', (t) => {
   const root = tmpRoot(t);
   const p = path.join(root, 'projects', 'trial01');
@@ -188,7 +213,7 @@ test('cdp.mjs：DEFAULT_PROFILE_DIR 默认位于 <home>/.dsh/dsh-novel-studio/ch
 const RUNTIME_FILES = [
   'package.json', 'index.js', 'client.js', 'cordis.patch.yml', 'icon.svg',
   'locale/zh.json', 'locale/en.json',
-  'lib/store.js', 'lib/vault.js', 'lib/fanqie-channel.js', 'lib/fanqie-publish.js',
+  'lib/store.js', 'lib/archive.js', 'lib/vault.js', 'lib/fanqie-channel.js', 'lib/fanqie-publish.js',
   'lib/fanqie/cdp.mjs', 'lib/fanqie/draft.mjs', 'lib/fanqie/fanqie-flow.mjs',
 ];
 
@@ -210,6 +235,7 @@ test('发行元数据：MIT、文件列表真实存在、测试脚本存在、�
     assert.ok(pkg.files.some((p) => p === f || (p === 'locale/*.json' && f.startsWith('locale/'))), `files 缺少 ${f}`);
   }
   assert.ok(pkg.files.includes('lib/*.js') && pkg.files.includes('lib/fanqie/*.mjs'));
+  assert.ok(pkg.files.includes('lib/archive.js'), 'files 应显式包含新增的 lib/archive.js');
   const patch = fs.readFileSync(path.join(ROOT, 'cordis.patch.yml'), 'utf8');
   assert.ok(patch.includes(`name: ${pkg.name}`));
   assert.ok(patch.includes("openLoginUrl: 'https://fanqienovel.com/writer/zone/'"));
