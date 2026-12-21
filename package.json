@@ -1,0 +1,60 @@
+{
+  "name": "dsh-novel-studio",
+  "version": "0.1.0",
+  "description": "AI 小说工坊（Novel Studio）：在 DSH 左侧栏管理小说作品、参考母本、上传平台、模型分配与更新计划，并经专用 Chrome 为本人番茄小说账号的新章节提交审核。",
+  "license": "MIT",
+  "author": "Novel Studio contributors",
+  "type": "module",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "novel",
+    "writing",
+    "novel-studio",
+    "fanqie"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib/*.js",
+    "lib/*.mjs",
+    "lib/fanqie/*.mjs",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "NOTICE",
+    "docs/ARCHITECTURE.md"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": "^0.3.0-rc.4"
+  }
+}

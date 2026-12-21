@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "AI Novel Studio",
+    "description": "Open Novel Studio from the DSH sidebar to manage novels, reference titles, upload-platform plans, model assignments, update schedules and Fanqie Novel login notes. Book metadata lives in <dataRoot>/projects/<id>/meta.json (default ~/.dsh/dsh-novel-studio); login secrets are encrypted on this machine with Windows DPAPI (CurrentUser) and the API only returns masked labels and whether a credential exists. The plugin never fills in login forms or verification codes; only after your explicit confirmation does it use a dedicated Chrome window to submit new chapters of your own bound Fanqie Novel books for review."
+  }
+}

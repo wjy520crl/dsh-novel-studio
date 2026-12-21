@@ -1,0 +1,26 @@
+Novel Studio · AI 小说工坊
+Copyright (c) 2026 Novel Studio contributors
+Licensed under the MIT License (see LICENSE).
+
+本文件说明本仓库的代码来源与第三方权利归属。
+
+1. 原创代码
+   - 本仓库中的 Host 插件、Client 前端、数据层、DPAPI 保险库封装、CDP 原语、定稿清洗与浏览器自动化流程、测试与文档，均为 Novel Studio contributors 原创编写，或由项目内部原型整理而来。
+   - 发行版基于 MIT License 提供。
+
+2. 第三方运行时依赖
+   - 无。本项目运行时仅使用 Node.js 内置模块（node:fs、node:path、node:os、node:crypto、node:child_process、node:http 等，以及 Node 22+ 提供的全局 fetch/WebSocket）、Windows PowerShell/.NET 自带的 System.Security DPAPI，以及用户本机安装的 Chrome/Edge 浏览器。
+   - 未打包、未链接任何 GPL/AGPL/LGPL 代码，也未复制任何第三方源码到本仓库。
+
+3. 开发与测试工具
+   - 测试使用 Node.js 内置的 node:test 与 node:assert（MIT License，随 Node.js 发行，不随本仓库再分发）。
+   - 示例与测试中的全部书名、作者名、平台书号、章节名与账号均为虚构占位，不对应任何真实作品或账户。
+
+4. 商标与平台声明
+   - “番茄小说”“DeepSeek”“DeepSeek Harness / DSH”“Google Chrome”“Microsoft Edge”“Windows”等名称与标识归其各自权利人所有。
+   - 本项目与上述任何公司或平台均无隶属、合作、赞助或官方背书关系；“番茄”“Fanqie”等字样仅用于客观描述兼容的平台与本机浏览器流程。
+   - 本项目未获得任何平台的官方认可或授权；使用者应自行遵守适用法律法规及平台规则。
+
+5. 图标与视觉资源
+   - icon.svg 为项目原创 SVG 图标，采用 MIT License 随本仓库一并提供；未使用任何第三方图标库或受限制素材。
+   - 仓库不包含任何真实页面截图、账号头像或受版权保护的封面/正文素材。

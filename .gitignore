@@ -1,0 +1,58 @@
+# Dependencies (none at runtime; kept for contributors' tooling)
+node_modules/
+.pnpm-store/
+.npm/
+
+# Logs & OS / editor noise
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# Environment & local secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Novel Studio personal runtime data (default dataRoot is outside the repo; these guard against copying it in)
+projects/
+channel/
+audit/
+studio-data.json
+studio-data.json.bak
+studio-data.json.tmp-*
+secrets.vault.json
+secrets.vault.json.bak
+*.vault.json
+*.vault.json.bak
+publish-jobs.json
+publish-jobs.json.bak
+state.json
+state.json.bak
+meta.json
+meta.json.bak
+*.tmp-*
+
+# Build / package artifacts
+dist/
+build/
+coverage/
+*.tgz
+*.tar.gz
+*.zip
+
+# Local screenshots or recordings that may contain account/book content
+screenshots/
+*.har
+*.trace

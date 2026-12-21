@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="AI 小说工坊">
+  <defs>
+    <linearGradient id="ns-bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22324a"/>
+      <stop offset="1" stop-color="#0f1b2b"/>
+    </linearGradient>
+    <linearGradient id="ns-page" x1="30" y1="36" x2="84" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff8e8"/>
+      <stop offset="1" stop-color="#ecd9b4"/>
+    </linearGradient>
+    <linearGradient id="ns-quill" x1="70" y1="22" x2="106" y2="78" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffd98a"/>
+      <stop offset="1" stop-color="#e8924e"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#ns-bg)"/>
+  <circle cx="98" cy="30" r="16" fill="#ffffff" opacity="0.05"/>
+  <!-- 打开的书本 -->
+  <path d="M24 44c11-5 23-5 34 1v58c-11-6-23-6-34-1z" fill="url(#ns-page)"/>
+  <path d="M92 44c-11-5-23-5-34 1v58c11-6 23-6 34-1z" fill="#f6e7c8"/>
+  <path d="M24 44c11-5 23-5 34 1v58c-11-6-23-6-34-1z" fill="none" stroke="#c9a46a" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M92 44c-11-5-23-5-34 1v58c11-6 23-6 34-1z" fill="none" stroke="#c9a46a" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M58 45v58" stroke="#b58a52" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M34 56c5-1.6 11-1.8 16-0.6M34 66c5-1.6 11-1.8 16-0.6M34 76c5-1.6 11-1.8 16-0.6M34 86c3.6-1.1 7.4-1.5 11-1.2" fill="none" stroke="#b58a52" stroke-width="2" stroke-linecap="round" opacity="0.8"/>
+  <path d="M66 58c4-1 8-1.2 12-0.6M66 68c4-1 8-1.2 12-0.6" fill="none" stroke="#b58a52" stroke-width="2" stroke-linecap="round" opacity="0.8"/>
+  <!-- 羽毛笔 -->
+  <path d="M98 22c-16 4-28 17-33 34 0 0 7 2 12-1 10-6 17-18 21-33z" fill="url(#ns-quill)"/>
+  <path d="M98 22c-11 10-22 24-33 45" fill="none" stroke="#fff3d6" stroke-width="2.2" stroke-linecap="round" opacity="0.9"/>
+  <path d="M64 68l-7 18" stroke="#ffd98a" stroke-width="3" stroke-linecap="round"/>
+  <path d="M57 86c2.4 2.2 5.4 2.4 8 0.6" fill="none" stroke="#e8924e" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

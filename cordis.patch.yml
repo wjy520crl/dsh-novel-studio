@@ -1,0 +1,9 @@
+# novel-studio bundle patch：仅插入本插件一条；默认值写在这里，profile 可在后续层覆盖。
+# config 只放可选的设置，绝不放任何凭据、账号或本机个人路径。
+# dataRoot 缺省时由 os.homedir() 推导为 <用户主目录>/.dsh/dsh-novel-studio；
+# 如需自定义，可在 profile 配置中覆盖 dataRoot，或设置环境变量 NOVEL_STUDIO_DATA_ROOT。
+- insert:
+    - id: novel-studio
+      name: dsh-novel-studio
+      config:
+        openLoginUrl: 'https://fanqienovel.com/writer/zone/'
